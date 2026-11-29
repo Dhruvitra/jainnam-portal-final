@@ -45,7 +45,7 @@ import {
 import { useTheme } from '../hooks/useTheme';
 import { useRole, type UserRole } from '../hooks/useRole';
 import { resolveSupportedLanguage, rtlLanguages } from '../i18n';
-import { crmApi, healthApi, infraApi, type CrmTeamMember } from '../services/api';
+import { crmApi, healthApi, type CrmTeamMember } from '../services/api';
 import { WhatsAppAccountSwitcher } from './WhatsAppAccountSwitcher';
 import { isComposingKey } from '../utils/composition';
 import {
@@ -296,9 +296,6 @@ export function Layout({ onLogout: _onLogout, userRole }: LayoutProps) {
   // Show the build-time version immediately, then replace it with the live running version from the
   // backend so a stale-built bundle can't display the wrong number. Falls back silently on error.
   const [version, setVersion] = useState(__APP_VERSION__);
-  // A newer published release, shown to admins as a link to its notes. The route is ADMIN-only, refuses a
-  // session-scoped key, and answers quietly when GitHub is unreachable or the check is turned off.
-  const [update, setUpdate] = useState<{ latest: string; url: string } | null>(null);
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
   const languageMenuRef = useRef<HTMLDivElement>(null);
   const languageButtonRef = useRef<HTMLButtonElement>(null);
@@ -329,27 +326,6 @@ export function Layout({ onLogout: _onLogout, userRole }: LayoutProps) {
       active = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (userRole !== 'admin' || scoped) {
-      setUpdate(null);
-      return;
-    }
-    let active = true;
-    infraApi
-      .getUpdateCheck()
-      .then(check => {
-        if (active && check.updateAvailable && check.latest && check.releaseUrl) {
-          setUpdate({ latest: check.latest, url: check.releaseUrl });
-        }
-      })
-      .catch(() => {
-        /* no notice */
-      });
-    return () => {
-      active = false;
-    };
-  }, [userRole, scoped]);
 
   const handleNavClick = () => {
     if (isMobile) setIsMobileOpen(false);
@@ -468,17 +444,6 @@ export function Layout({ onLogout: _onLogout, userRole }: LayoutProps) {
               objectFit: 'contain',
             }}
           />
-          {!collapsed && update && (
-            <a
-              className="brand-update"
-              href={update.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={t('common.updateAvailable', { version: update.latest })}
-            >
-              {t('common.updateAvailable', { version: update.latest })}
-            </a>
-          )}
           {/* At the end of the header row, or under the logo on the collapsed rail. The icon is picked for the
               reading direction, so the panel side follows the mirrored layout. */}
           {!isMobile && (
