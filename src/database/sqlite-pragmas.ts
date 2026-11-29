@@ -50,6 +50,9 @@ export function createSqlitePrepareDatabase(
     if (journalMode === 'WAL') {
       db.pragma('journal_mode = WAL');
       db.pragma('synchronous = NORMAL');
+      db.pragma('cache_size = -64000'); // 64MB RAM cache
+      db.pragma('temp_store = MEMORY');
+      db.pragma('mmap_size = 268435456'); // 256MB memory-mapped I/O for instant reads
     } else {
       db.pragma('journal_mode = DELETE');
       db.pragma('synchronous = FULL');

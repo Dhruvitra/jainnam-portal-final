@@ -112,6 +112,10 @@ export const DASHBOARD_STATIC_OPTIONS: Omit<ServeStaticModuleOptions, 'rootPath'
   // ServeStaticModule has no explicit off switch, so this is a renderPath literal that no
   // real request can match.
   renderPath: '/__openwa_spa_fallback_owned_by_main_ts__',
+  serveStaticOptions: {
+    maxAge: 31536000000,
+    immutable: true,
+  },
 };
 
 const serveStaticModules: Array<Type | DynamicModule> = [];
