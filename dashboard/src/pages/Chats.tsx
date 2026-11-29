@@ -833,6 +833,32 @@ export function Chats() {
     };
   }, [selectedSessionId, loadChats]);
 
+  // Resilient live polling for the chats sidebar & tab visibility sync (every 3.5s)
+  useEffect(() => {
+    if (!selectedSessionId) return;
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void reloadChatsInBackground(selectedSessionId);
+      }
+    }, 3500);
+
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void reloadChatsInBackground(selectedSessionId);
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [selectedSessionId, reloadChatsInBackground]);
+
   // Coalesce mark-as-read RPCs per chat: every incoming message in the visible chat raises a
   // read event, and a per-event POST sprays the gateway into 429s. One trailing call per chat
   // after a quiet window carries the same effect.

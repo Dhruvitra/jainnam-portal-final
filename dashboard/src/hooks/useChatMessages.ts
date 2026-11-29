@@ -102,10 +102,12 @@ export function useChatMessages(
     queryKey: messagesQueryKey(sessionId, chatId ?? ''),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      const wantsHistory = pageParam === 0 && historySupported;
+      const existingData = queryClient.getQueryData<MessagesData>(messagesQueryKey(sessionId, chatId!));
+      const existingHistory = existingData?.pages?.[pageParam]?.history ?? [];
+      const wantsHistory = pageParam === 0 && historySupported && existingHistory.length === 0;
       const [dbRes, historyRes] = await Promise.allSettled([
         sessionApi.getChatMessages(sessionId, chatId!, MESSAGE_PAGE_SIZE, pageParam),
-        wantsHistory ? sessionApi.getChatHistory(sessionId, chatId!, 100, false) : Promise.resolve([]),
+        wantsHistory ? sessionApi.getChatHistory(sessionId, chatId!, 100, true) : Promise.resolve([]),
       ]);
       // Only the first page may fall back to history alone, and only for a refusal that asking again would not
       // change (see mayPass). An older page has no second source, so a rejected DB read there is a real failure and
@@ -114,7 +116,10 @@ export function useChatMessages(
         throw dbRes.reason;
       }
       const db = dbRes.status === 'fulfilled' ? dbRes.value : { messages: [] };
-      const history = historyRes.status === 'fulfilled' ? historyRes.value.map(mapEngineHistoryMessage) : [];
+      const history =
+        historyRes.status === 'fulfilled' && historyRes.value.length > 0
+          ? historyRes.value.map(mapEngineHistoryMessage)
+          : existingHistory;
       // The gateway answers newest-first (createdAt DESC); reversed here so `page.db` is ascending
       // like the flattened thread. mergeOrAppend's cap strips from the front of an ascending list —
       // storing pages in server order would make it strip the newest payloads first.
@@ -124,7 +129,10 @@ export function useChatMessages(
     // Consumers keep seeing one flat chronological list; paging stays inside the cache.
     select: flattenMessagePages,
     enabled: Boolean(sessionId && chatId),
-    staleTime: Infinity,
+    staleTime: 3000,
+    refetchInterval: 3500,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
     gcTime: 5 * 60 * 1000,
   });
 

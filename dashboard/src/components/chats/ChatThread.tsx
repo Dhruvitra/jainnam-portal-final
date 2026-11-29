@@ -738,27 +738,25 @@ function ChatThread({
                 </span>
               </span>
             );
+            const downloadButton = (
+              <button
+                type="button"
+                className={`message-media-omitted ${msg.type === 'document' ? 'chat-document-card' : ''}`}
+                onClick={() => void downloadMedia(msg)}
+                disabled={!sessionId || !msg.waMessageId || fetchState === 'loading'}
+              >
+                {msg.type === 'document' ? (
+                  documentCard
+                ) : fetchState === 'loading' ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : fetchState === 'failed' ? (
+                  <>📎 {t('chats.status.mediaUnavailable')}</>
+                ) : (
+                  <>📎 {t('chats.media.omitted')}</>
+                )}
+              </button>
+            );
             if (mediaInfo.omitted) {
-              // Not a plain label: the bytes exist behind the per-message media route, so this is the
-              // only handle the viewer has on them.
-              const downloadButton = (
-                <button
-                  type="button"
-                  className={`message-media-omitted ${msg.type === 'document' ? 'chat-document-card' : ''}`}
-                  onClick={() => void downloadMedia(msg)}
-                  disabled={!sessionId || !msg.waMessageId || fetchState === 'loading'}
-                >
-                  {msg.type === 'document' ? (
-                    documentCard
-                  ) : fetchState === 'loading' ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : fetchState === 'failed' ? (
-                    <>📎 {t('chats.status.mediaUnavailable')}</>
-                  ) : (
-                    <>📎 {t('chats.media.omitted')}</>
-                  )}
-                </button>
-              );
               // `archived` marks a copy MESSAGE_INLINE_MEDIA=archive moved off the row once the archive
               // store held it: the bubble rendered inline before, so it previews inline still, fetched
               // lazily from the same route. Documents keep the button (there is nothing to preview),
@@ -772,8 +770,8 @@ function ChatThread({
                     : msg.type === 'audio' || msg.type === 'voice'
                       ? 'audio'
                       : null;
-              const waMessageId = msg.waMessageId;
-              if (mediaInfo.archived && msg.mediaPath && previewKind && sessionId && waMessageId) {
+              const waMessageId = msg.waMessageId || msg.id;
+              if (previewKind && sessionId && waMessageId) {
                 return (
                   <ArchivedMediaPreview
                     key={`${sessionId}:${activeChat.id}:${waMessageId}`}
@@ -792,7 +790,34 @@ function ChatThread({
               return downloadButton;
             }
             const mediaSrc = getMediaSrc(mediaInfo);
-            if (!mediaSrc) return null;
+            if (!mediaSrc) {
+              const previewKind: ArchivedMediaKind | null =
+                msg.type === 'image' || msg.type === 'sticker'
+                  ? 'image'
+                  : msg.type === 'video'
+                    ? 'video'
+                    : msg.type === 'audio' || msg.type === 'voice'
+                      ? 'audio'
+                      : null;
+              const waMessageId = msg.waMessageId || msg.id;
+              if (previewKind && sessionId && waMessageId) {
+                return (
+                  <ArchivedMediaPreview
+                    key={`${sessionId}:${activeChat.id}:${waMessageId}`}
+                    kind={previewKind}
+                    load={signal => sessionApi.getMessageMediaBlob(sessionId, activeChat.id, waMessageId, signal)}
+                    alt={mediaInfo?.filename || t('chats.media.image')}
+                    filename={mediaInfo?.filename}
+                    id={msg.id}
+                    scrollRootRef={messagesContainerRef}
+                    fallback={downloadButton}
+                    measureMedia={measureMedia}
+                    onMediaLoad={onMediaLoad}
+                  />
+                );
+              }
+              return null;
+            }
 
             switch (msg.type) {
               case 'image':

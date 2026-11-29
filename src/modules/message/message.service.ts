@@ -667,22 +667,47 @@ export class MessageService implements PluginMessagePort {
     const inline = (row?.metadata as { media?: { data?: unknown; mimetype?: unknown; omitted?: unknown } })?.media;
     if (
       // A revoked message's media is gone, even on a row cleared before revokes dropped it.
-      row?.type === 'revoked' ||
-      !inline ||
-      inline.omitted ||
-      typeof inline.data !== 'string' ||
-      !inline.data ||
-      typeof inline.mimetype !== 'string' ||
-      !inline.mimetype ||
+      row?.type !== 'revoked' &&
+      inline &&
+      typeof inline.data === 'string' &&
+      inline.data &&
+      typeof inline.mimetype === 'string' &&
+      inline.mimetype &&
       // A URL-based send persists the URL STRING as `data` (buildMediaInput: `data: base64 ||
       // dto.url!`) — the bytes were fetched at send time and never stored. Decoding the URL as
       // base64 would serve garbage, so report it as absent. Same discriminator as the send path.
-      /^https?:\/\//i.test(inline.data)
+      !/^https?:\/\//i.test(inline.data)
     ) {
-      throw new NotFoundException('No media stored for this message');
+      const bytes = Buffer.from(inline.data, 'base64');
+      return { stream: Readable.from([bytes]), size: bytes.length, mimetype: inertMimetype(inline.mimetype) };
     }
-    const bytes = Buffer.from(inline.data, 'base64');
-    return { stream: Readable.from([bytes]), size: bytes.length, mimetype: inertMimetype(inline.mimetype) };
+
+    // Fallback: try to fetch media live from the engine if available
+    try {
+      const engine = this.getEngine(sessionId);
+      if (engine && typeof engine.getChatHistory === 'function') {
+        const history = await engine.getChatHistory(chatId, 50, true);
+        const found = history.find(m => m.id === messageId || m.id.endsWith(`_${messageId}`) || (m.media && m.id.includes(messageId)));
+        if (found?.media?.data && found.media.mimetype) {
+          const bytes = Buffer.from(found.media.data, 'base64');
+          if (row) {
+            row.metadata = {
+              ...(row.metadata as object),
+              media: {
+                ...found.media,
+                omitted: false,
+              },
+            };
+            await this.messageRepository.save(row).catch(() => {});
+          }
+          return { stream: Readable.from([bytes]), size: bytes.length, mimetype: inertMimetype(found.media.mimetype) };
+        }
+      }
+    } catch {
+      // Fall through to NotFoundException below
+    }
+
+    throw new NotFoundException('No media stored for this message');
   }
 
   /** Maximum messages a single getChatHistory call may request from the engine. */

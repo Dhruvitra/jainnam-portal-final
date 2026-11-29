@@ -348,8 +348,9 @@ export function useWebSocket(events: WebSocketEvents = {}) {
     socketRef.current = io(`${SOCKET_URL}/events`, {
       autoConnect: true,
       reconnection: true,
-      reconnectionAttempts: 5,
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
       withCredentials: true,
     });
 
