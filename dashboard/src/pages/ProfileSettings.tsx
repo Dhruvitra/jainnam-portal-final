@@ -174,6 +174,7 @@ export function ProfileSettings({ onLogout, userRole }: ProfileSettingsProps) {
 
   const [profileForm, setProfileForm] = useState({
     name: '',
+    email: '',
     phone: '',
     avatarUrl: '' as string | null,
     currentPassword: '',
@@ -185,6 +186,7 @@ export function ProfileSettings({ onLogout, userRole }: ProfileSettingsProps) {
       setProfileForm(f => ({
         ...f,
         name: myProfile.name || '',
+        email: myProfile.email && !myProfile.email.endsWith('@onetravels.local') ? myProfile.email : '',
         phone: myProfile.phone || '',
         avatarUrl: myProfile.avatarUrl || null,
       }));
@@ -195,6 +197,7 @@ export function ProfileSettings({ onLogout, userRole }: ProfileSettingsProps) {
     mutationFn: () =>
       crmApi.updateMyProfile({
         name: profileForm.name.trim(),
+        email: profileForm.email.trim() ? profileForm.email.trim().toLowerCase() : undefined,
         phone: profileForm.phone.trim(),
         avatarUrl: profileForm.avatarUrl,
         ...(profileForm.newPassword.trim()
@@ -404,6 +407,16 @@ export function ProfileSettings({ onLogout, userRole }: ProfileSettingsProps) {
                 style={fieldInputStyle}
                 value={profileForm.name}
                 onChange={e => setProfileForm(f => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label style={fieldLabelStyle}>Email Address (Login ID)</label>
+              <input
+                type="email"
+                style={fieldInputStyle}
+                value={profileForm.email}
+                onChange={e => setProfileForm(f => ({ ...f, email: e.target.value }))}
+                placeholder="name@company.com"
               />
             </div>
             <div>

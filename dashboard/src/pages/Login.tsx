@@ -1,9 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Eye, EyeOff, Languages, Camera } from 'lucide-react';
-import { GithubIcon } from '../components/GithubIcon';
-import { CustomSelect } from '../components/CustomSelect';
-import { languageOptions, resolveSupportedLanguage, type SupportedLanguage } from '../i18n';
+import { Eye, EyeOff, Camera } from 'lucide-react';
 import { authApi, crmApi, type CrmTeamMember } from '../services/api';
 import './Login.css';
 
@@ -43,7 +40,7 @@ interface LoginProps {
 }
 
 export function Login({ onLogin }: LoginProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [loginMode, setLoginMode] = useState<'team' | 'apikey'>('team');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,11 +56,6 @@ export function Login({ onLogin }: LoginProps) {
   const [setupPassword, setSetupPassword] = useState('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [setupAvatarUrl, setSetupAvatarUrl] = useState<string | null>(null);
-  const currentLang = resolveSupportedLanguage(i18n.resolvedLanguage || i18n.language);
-
-  const changeLanguage = (language: SupportedLanguage) => {
-    void i18n.changeLanguage(language);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,16 +172,6 @@ export function Login({ onLogin }: LoginProps) {
               date: new Date(__BUILD_TIME__).toISOString().slice(0, 10).replace(/-/g, ''),
             })}
           </span>
-        </div>
-
-        <div className="login-language">
-          <Languages size={18} />
-          <CustomSelect
-            value={currentLang}
-            onChange={value => changeLanguage(value as SupportedLanguage)}
-            options={languageOptions.map(opt => ({ value: opt.value, label: opt.label }))}
-            ariaLabel={t('common.language')}
-          />
         </div>
 
         {firstTimeSetup ? (
@@ -509,27 +491,7 @@ export function Login({ onLogin }: LoginProps) {
         </form>
         </>
         )}
-
-        <p className="login-help">
-          {t('login.help')}{' '}
-          <a href="https://docs.open-wa.org" target="_blank" rel="noopener noreferrer">
-            {t('login.viewDocs')}
-          </a>
-        </p>
       </div>
-
-      <footer className="login-footer">
-        <span>{t('login.footer')}</span>
-        <a
-          href="https://github.com/rmyndharis/OpenWA"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="github-link"
-          aria-label="GitHub"
-        >
-          <GithubIcon size={18} />
-        </a>
-      </footer>
     </div>
   );
 }

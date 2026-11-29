@@ -232,7 +232,8 @@ export function CrmTeam() {
                 <li>
                   Open the dashboard at: <code>{window.location.origin}</code>
                 </li>
-                <li>Paste the personal Login Key below into the <strong>API Key</strong> field and click <strong>Sign In</strong>.</li>
+                <li>Paste the personal Login Key below into the <strong>API Key</strong> field and click <strong>Connect</strong>.</li>
+                <li>On first login, complete profile setup by uploading your <strong>Avatar, Email &amp; Password</strong> (compulsory).</li>
               </ol>
             </div>
             <div
