@@ -66,6 +66,7 @@ import { createSessionFeedState, noteSessionFeedError, subscribeSessionFeed } fr
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useToastActions } from '../hooks/useToast';
 import { useRole } from '../hooks/useRole';
+import { useWhatsAppAccount } from '../contexts/WhatsAppAccountContext';
 import { GlobalSearch } from '../components/GlobalSearch';
 import { RoomSearch, type DayJump } from '../components/chats/RoomSearch';
 import {
@@ -215,11 +216,20 @@ export function Chats() {
   useDocumentTitle(t('nav.chats'));
   const { error: showErrorToast, warning: showWarningToast, success: showSuccessToast } = useToastActions();
   const { canWrite, engineType } = useRole();
+  const { selectedSessionId: globalSessionId } = useWhatsAppAccount();
 
   // Sessions list & active session
   // Every listed session, ready or not: the switcher shows the others with their state.
   const [listedSessions, setListedSessions] = useState<Session[]>([]);
-  const [selectedSessionId, setSelectedSessionId] = useState<string>('');
+  const [selectedSessionId, setSelectedSessionId] = useState<string>(
+    globalSessionId && globalSessionId !== 'all' ? globalSessionId : '',
+  );
+
+  useEffect(() => {
+    if (globalSessionId && globalSessionId !== 'all') {
+      setSelectedSessionId(globalSessionId);
+    }
+  }, [globalSessionId]);
   // The list as last applied, for a status frame to look a session up in. readSessions sets it with the list, not
   // after the render: a status in the same turn as the list's answer must already find its session there.
   const listedSessionsRef = useRef(listedSessions);

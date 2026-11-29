@@ -146,7 +146,65 @@ select:focus {
   border-color: var(--focus-ring);
   box-shadow:
     0 0 0 1px var(--focus-ring),
-    0 0 0 3px rgba(37, 211, 102, 0.1);
+    0 0 0 3px rgba(200, 155, 60, 0.18);
+}
+
+.form-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary, #667085);
+  margin-bottom: 0.35rem;
+}
+
+.form-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.875rem;
+  font-family: inherit;
+  color: var(--text-primary, #111827);
+  background-color: var(--bg-white, #ffffff);
+  border: 1px solid var(--control-border, #d0d5dd);
+  border-radius: 10px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+textarea.form-control {
+  min-height: 76px;
+  resize: vertical;
+}
+
+.form-control::placeholder {
+  color: var(--text-muted, #667085);
+}
+
+.form-control:hover:not(:disabled) {
+  border-color: var(--focus-ring, #C89B3C);
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--focus-ring, #C89B3C);
+  box-shadow: 0 0 0 3px rgba(200, 155, 60, 0.18);
+}
+
+.form-control:disabled {
+  background-color: var(--bg-light, #f7f8fc);
+  color: var(--text-muted, #667085);
+  cursor: not-allowed;
+}
+
+@keyframes dropdownSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 select:disabled {
@@ -161,12 +219,14 @@ select:disabled {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  padding: 1.5rem;
+  z-index: 9999;
   animation: fadeIn 0.2s ease;
 }
 
@@ -583,5 +643,56 @@ input[type='search'] {
   .btn-primary,
   .btn-danger {
     border: 1px solid ButtonText;
+  }
+}
+
+/* ============================================================================
+   Global Jainam Tours & Travels — Luxury Gold & Charcoal Micro-Animations
+   ============================================================================ */
+@keyframes globalPageEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.main-content > * {
+  animation: globalPageEnter 0.28s ease both;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #C89B3C 0%, #A67B20 100%);
+  color: #ffffff;
+  border-color: #C89B3C;
+  box-shadow: 0 4px 14px rgba(200, 155, 60, 0.28);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(200, 155, 60, 0.38);
+  filter: brightness(1.04);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+.nav-item {
+  transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.nav-item:hover {
+  transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main-content > *,
+  .btn-primary,
+  .nav-item {
+    animation: none !important;
+    transition: none !important;
   }
 }

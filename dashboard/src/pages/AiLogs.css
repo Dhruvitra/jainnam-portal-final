@@ -1,0 +1,113 @@
+.ai-logs-page {
+  padding: 2rem;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.logs-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.select-status {
+  min-width: 180px;
+}
+
+.logs-table-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.logs-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.logs-table th {
+  padding: 1rem 1.25rem;
+  background: var(--bg-light);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.logs-table td {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.875rem;
+  vertical-align: top;
+}
+
+.logs-table tr:last-child td {
+  border-bottom: none;
+}
+
+.contact-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.msg-preview {
+  max-height: 80px;
+  overflow-y: auto;
+  line-height: 1.4;
+  word-break: break-word;
+  white-space: pre-wrap;
+  font-size: 0.8125rem;
+}
+
+.incoming-preview {
+  color: var(--text-primary);
+}
+
+.outgoing-preview {
+  color: #065f46;
+}
+
+.error-preview {
+  color: #dc2626;
+  font-family: monospace;
+  font-size: 0.75rem;
+}
+
+.perf-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.model-name {
+  font-weight: 600;
+  font-size: 0.8125rem;
+}
+
+.whitespace-nowrap {
+  white-space: nowrap;
+}
+
+.badge-danger {
+  background: rgba(239, 68, 68, 0.15);
+  color: #ef4444;
+}
+
+.badge-warning {
+  background: rgba(245, 158, 11, 0.15);
+  color: #d97706;
+}
+
+.badge-success {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+.badge-secondary {
+  background: var(--bg-light);
+  color: var(--text-muted);
+}

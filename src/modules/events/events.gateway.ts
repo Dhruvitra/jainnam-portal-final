@@ -1606,4 +1606,11 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
   emitStatusReceived(sessionId: string, data: Record<string, unknown>) {
     this.emitToRooms(sessionId, 'status.received', data);
   }
+
+  /**
+   * Broadcast a real-time Travel CRM update to connected dashboard clients.
+   */
+  emitCrmUpdate(event: string, data: Record<string, unknown>) {
+    this.server?.emit(event, data);
+  }
 }

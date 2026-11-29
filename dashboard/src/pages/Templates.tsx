@@ -4,6 +4,7 @@ import { AlertCircle, Copy, FileText, Loader2, Plus, Search, Trash2 } from 'luci
 import { type MessageTemplate, type TemplatePayload } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
+import { useWhatsAppAccount } from '../contexts/WhatsAppAccountContext';
 import { useToast } from '../hooks/useToast';
 import {
   useCreateTemplateMutation,
@@ -71,11 +72,20 @@ export function Templates() {
   const { t } = useTranslation();
   useDocumentTitle(t('templates.title'));
   const { canWrite } = useRole();
+  const { selectedSessionId: globalSessionId } = useWhatsAppAccount();
   const { data: sessions = [], isLoading: loadingSessions, error: sessionsError } = useSessionsQuery();
   // A failed read is not "no sessions": the gateway may simply be restarting. A failed background refetch keeps
   // the cached list, so only a read that never produced one counts.
   const sessionsFailed = !!sessionsError && sessions.length === 0;
-  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [selectedSessionId, setSelectedSessionId] = useState(
+    globalSessionId && globalSessionId !== 'all' ? globalSessionId : '',
+  );
+
+  useEffect(() => {
+    if (globalSessionId && globalSessionId !== 'all') {
+      setSelectedSessionId(globalSessionId);
+    }
+  }, [globalSessionId]);
   const [form, setForm] = useState<TemplateForm>(emptyForm);
   // The draft on screen now, read by a save that resolves after the operator may have moved on.
   const formRef = useRef(form);

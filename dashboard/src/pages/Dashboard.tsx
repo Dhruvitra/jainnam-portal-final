@@ -6,6 +6,7 @@ import { MessageSquare, Send, Webhook, Activity, Loader2 } from 'lucide-react';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
+import { useWhatsAppAccount } from '../contexts/WhatsAppAccountContext';
 import {
   useSessionsQuery,
   useSessionStatsQuery,
@@ -31,20 +32,29 @@ export function Dashboard() {
   useDocumentTitle(t('dashboard.title'));
   const navigate = useNavigate();
   const { canWrite, isAdmin, scoped } = useRole();
+  const { selectedSessionId } = useWhatsAppAccount();
   // The cross-session statistics also refuse a session-scoped key, whatever its role.
   const canReadStats = isAdmin && !scoped;
   const toast = useToast();
   const {
-    data: sessions = [],
+    data: rawSessions = [],
     isLoading: loadingSessions,
     error: sessionsError,
     isLoadingError: sessionsNeverLoaded,
   } = useSessionsQuery(SESSION_REFRESH_MS);
+  const sessions =
+    selectedSessionId && selectedSessionId !== 'all'
+      ? rawSessions.filter(s => s.id === selectedSessionId)
+      : rawSessions;
   const { data: stats } = useSessionStatsQuery(SESSION_REFRESH_MS);
   // GET /webhooks is OPERATOR-only and /stats/overview ADMIN-only. A key without the role is not sent
   // them, since the gateway audits every refusal as a failed authentication; their cards show the
   // unavailable placeholder.
-  const { data: webhooks } = useWebhooksQuery(canWrite);
+  const { data: rawWebhooks } = useWebhooksQuery(canWrite);
+  const webhooks =
+    rawWebhooks && selectedSessionId && selectedSessionId !== 'all'
+      ? rawWebhooks.filter(w => w.sessionId === selectedSessionId)
+      : rawWebhooks;
   const { data: overview } = useStatsOverviewQuery(canReadStats);
   const stopMutation = useStopSessionMutation();
   const unavailable = '—';

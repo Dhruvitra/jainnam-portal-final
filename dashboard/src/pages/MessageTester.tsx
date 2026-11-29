@@ -11,6 +11,7 @@ import {
 } from '../services/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useRole } from '../hooks/useRole';
+import { useWhatsAppAccount } from '../contexts/WhatsAppAccountContext';
 import { useSessionsQuery, useSessionGroupsQuery } from '../hooks/queries';
 import { parseBulkRecipients, BULK_MAX_RECIPIENTS, BULK_RECIPIENTS_FILE_MAX_BYTES } from '../utils/bulkRecipients';
 import {
@@ -139,11 +140,19 @@ export function MessageTester() {
   const { t } = useTranslation();
   useDocumentTitle(t('messageTester.title'));
   const { canWrite } = useRole();
+  const { selectedSessionId: globalSessionId } = useWhatsAppAccount();
   const { data: allSessions = [], isLoading: loadingSessions, error: sessionsError } = useSessionsQuery();
   // A read that never produced a list is not "no ready sessions"; a failed refetch keeps the cached one.
   const sessionsFailed = !!sessionsError && allSessions.length === 0;
   const sessions = allSessions.filter(s => s.status === 'ready');
-  const [session, setSession] = useState('');
+  const [session, setSession] = useState(
+    globalSessionId && globalSessionId !== 'all' ? globalSessionId : '',
+  );
+  useEffect(() => {
+    if (globalSessionId && globalSessionId !== 'all') {
+      setSession(globalSessionId);
+    }
+  }, [globalSessionId]);
   const [recipient, setRecipient] = useState('');
   const [recipientType, setRecipientType] = useState<'personal' | 'group'>('personal');
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);

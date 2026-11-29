@@ -24,6 +24,7 @@ import { useSessionsQuery } from '../hooks/queries';
 import { contactApi } from '../services/api';
 import { useToast } from '../hooks/useToast';
 import { useRole } from '../hooks/useRole';
+import { useWhatsAppAccount } from '../contexts/WhatsAppAccountContext';
 import { batchStopMessage, useNumberCheck, type CheckResultItem } from '../hooks/useNumberCheck';
 import { escapeCsvCell } from '../utils/csv';
 import { normalizePhoneDigits, normalizePhoneText } from '../utils/phone';
@@ -61,7 +62,15 @@ export function NumberChecker() {
   const sessionsFailed = !!sessionsError && sessions.length === 0;
   const readySessions = useMemo(() => sessions.filter(s => s.status === 'ready'), [sessions]);
 
-  const [selectedSession, setSelectedSession] = useState<string>('');
+  const { selectedSessionId: globalSessionId } = useWhatsAppAccount();
+  const [selectedSession, setSelectedSession] = useState<string>(
+    globalSessionId && globalSessionId !== 'all' ? globalSessionId : '',
+  );
+  useEffect(() => {
+    if (globalSessionId && globalSessionId !== 'all') {
+      setSelectedSession(globalSessionId);
+    }
+  }, [globalSessionId]);
   const [activeTab, setActiveTab] = useState<'single' | 'batch'>(
     isCheckingBatch || batchResults.length > 0 ? 'batch' : 'single',
   );

@@ -934,6 +934,18 @@ export const authApi = {
       },
     });
   },
+  teamLogin: async (email: string, password: string) => {
+    await pendingLogout;
+    return fetch(`${API_BASE_URL}/crm/team/login`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE,
+      },
+      body: JSON.stringify({ email, password }),
+    });
+  },
   getSession: () =>
     fetch(`${API_BASE_URL}/auth/session`, {
       method: 'GET',
@@ -1750,5 +1762,899 @@ export interface MessageStats {
 
 export const statsApi = {
   getOverview: () => request<OverviewStats>('/stats/overview'),
-  getMessages: (period: StatsPeriod) => request<MessageStats>(`/stats/messages?period=${enc(period)}`),
+  getMessages: (period: StatsPeriod) => request<MessageStats>(`/stats/messages?period=${encodeURIComponent(period)}`),
+};
+
+// =============================================================================
+// AI Auto-Reply & Gemini API
+// =============================================================================
+
+export interface AiStats {
+  connectedSessions: number;
+  totalSessions: number;
+  totalContacts: number;
+  totalIncoming: number;
+  totalAiReplies: number;
+  failedReplies: number;
+  activeConversations: number;
+  pendingMessages: number;
+  requestsToday: number;
+  tokensToday: number;
+  errorsToday: number;
+  aiEnabled: boolean;
+  apiKeyConfigured: boolean;
+  currentModel: string;
+  currentPersonality: string;
+  defaultLanguage: string;
+}
+
+export interface MaskedAiSettings {
+  id: string;
+  sessionId?: string | null;
+  enabled: boolean;
+  geminiApiKeyConfigured: boolean;
+  geminiApiKeyMasked: string;
+  geminiApiKey?: string;
+  model: string;
+  personality: string;
+  botName: string;
+  systemInstructions?: string | null;
+  defaultLanguage: string;
+  temperature: number;
+  maxTokens: number;
+  contextLength: number;
+  replyDelaySeconds: number;
+  rateLimitPerMinute: number;
+  dailyLimit: number;
+  ignoreGroups: boolean;
+  allowlistOnly: boolean;
+  welcomeMessage?: string | null;
+  awayMessage?: string | null;
+  fallbackMessage: string;
+  unsupportedTypeMessage: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiPersonality {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  systemPrompt: string;
+  isDefault: boolean;
+}
+
+export interface ContactAiSettings {
+  id: string;
+  sessionId: string;
+  chatId: string;
+  contactName?: string | null;
+  enabled: boolean;
+  aiPaused: boolean;
+  pausedReason?: string | null;
+  pausedAt?: string | null;
+  isAllowlisted: boolean;
+  isBlocklisted: boolean;
+  customPrompt?: string | null;
+  preferredLanguage?: string | null;
+  notes?: string | null;
+  lastRepliedAt?: string | null;
+  resolvedPhone?: string | null;
+  lastInteractionAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiConversation {
+  id: string;
+  sessionId: string;
+  chatId: string;
+  contactName?: string | null;
+  status: string;
+  totalMessages: number;
+  totalTokensUsed: number;
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiConversationMessage {
+  id: string;
+  conversationId: string;
+  sessionId: string;
+  chatId: string;
+  role: 'user' | 'model' | 'system';
+  sender: 'contact' | 'ai' | 'human_agent';
+  text: string;
+  waMessageId?: string | null;
+  tokensUsed: number;
+  latencyMs: number;
+  language?: string | null;
+  isAiGenerated: boolean;
+  createdAt: string;
+}
+
+export interface KnowledgeBaseItem {
+  id: string;
+  sessionId?: string | null;
+  title: string;
+  content: string;
+  category: string;
+  tags?: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiReplyLogItem {
+  id: string;
+  sessionId: string;
+  chatId: string;
+  contactName?: string | null;
+  incomingText: string;
+  replyText?: string | null;
+  model: string;
+  tokensUsed: number;
+  latencyMs: number;
+  status: 'success' | 'failed' | 'skipped' | 'rate_limited';
+  skipReason?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+}
+
+export const aiApi = {
+  getStats: (sessionId?: string) =>
+    request<AiStats>(`/ai/stats${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+
+  getSettings: (sessionId?: string) =>
+    request<MaskedAiSettings>(`/ai/settings${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+
+  updateSettings: (dto: Partial<MaskedAiSettings>, sessionId?: string) =>
+    request<MaskedAiSettings>(`/ai/settings${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`, {
+      method: 'PUT',
+      body: JSON.stringify(dto),
+    }),
+
+  getPersonalities: () => request<AiPersonality[]>('/ai/personalities'),
+
+  updatePersonality: (key: string, dto: Partial<AiPersonality>) =>
+    request<AiPersonality>(`/ai/personalities/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify(dto),
+    }),
+
+  listConversations: (params?: {
+    sessionId?: string;
+    whatsappAccountId?: string;
+    search?: string;
+    status?: string;
+    take?: number;
+    skip?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.sessionId) qs.set('sessionId', params.sessionId);
+    if (params?.whatsappAccountId && params.whatsappAccountId !== 'all') {
+      qs.set('whatsappAccountId', params.whatsappAccountId);
+    }
+    if (params?.search) qs.set('search', params.search);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.take) qs.set('take', String(params.take));
+    if (params?.skip) qs.set('skip', String(params.skip));
+    const str = qs.toString();
+    return request<{ items: AiConversation[]; total: number }>(`/ai/conversations${str ? `?${str}` : ''}`);
+  },
+
+  getConversationMessages: (chatId: string, sessionId: string, params?: { take?: number; skip?: number }) => {
+    const qs = new URLSearchParams({ sessionId });
+    if (params?.take) qs.set('take', String(params.take));
+    if (params?.skip) qs.set('skip', String(params.skip));
+    return request<{ contact: ContactAiSettings; messages: AiConversationMessage[]; total: number }>(
+      `/ai/conversations/${encodeURIComponent(chatId)}/messages?${qs.toString()}`,
+    );
+  },
+
+  manualReply: (chatId: string, data: { sessionId: string; text: string }) =>
+    request<any>(`/ai/conversations/${encodeURIComponent(chatId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  pauseContact: (chatId: string, sessionId: string, reason?: string) =>
+    request<ContactAiSettings>(
+      `/ai/conversations/${encodeURIComponent(chatId)}/pause?sessionId=${encodeURIComponent(sessionId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ reason }),
+      },
+    ),
+
+  resumeContact: (chatId: string, sessionId: string) =>
+    request<ContactAiSettings>(
+      `/ai/conversations/${encodeURIComponent(chatId)}/resume?sessionId=${encodeURIComponent(sessionId)}`,
+      {
+        method: 'PUT',
+      },
+    ),
+
+  clearConversation: (chatId: string, sessionId: string) =>
+    request<{ success: boolean }>(
+      `/ai/conversations/${encodeURIComponent(chatId)}?sessionId=${encodeURIComponent(sessionId)}`,
+      {
+        method: 'DELETE',
+      },
+    ),
+
+  listContacts: (params?: { sessionId?: string; search?: string; take?: number; skip?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.sessionId) qs.set('sessionId', params.sessionId);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.take) qs.set('take', String(params.take));
+    if (params?.skip) qs.set('skip', String(params.skip));
+    const str = qs.toString();
+    return request<{ items: ContactAiSettings[]; total: number }>(`/ai/contacts${str ? `?${str}` : ''}`);
+  },
+
+  updateContact: (chatId: string, sessionId: string, dto: Partial<ContactAiSettings>) =>
+    request<ContactAiSettings>(`/ai/contacts/${encodeURIComponent(chatId)}?sessionId=${encodeURIComponent(sessionId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(dto),
+    }),
+
+  listKnowledgeBase: (sessionId?: string) =>
+    request<KnowledgeBaseItem[]>(`/ai/knowledge-base${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ''}`),
+
+  createKnowledgeBase: (dto: Partial<KnowledgeBaseItem>) =>
+    request<KnowledgeBaseItem>('/ai/knowledge-base', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  updateKnowledgeBase: (id: string, dto: Partial<KnowledgeBaseItem>) =>
+    request<KnowledgeBaseItem>(`/ai/knowledge-base/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(dto),
+    }),
+
+  deleteKnowledgeBase: (id: string) =>
+    request<{ success: boolean }>(`/ai/knowledge-base/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  listLogs: (params?: { sessionId?: string; status?: string; search?: string; take?: number; skip?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.sessionId) qs.set('sessionId', params.sessionId);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.take) qs.set('take', String(params.take));
+    if (params?.skip) qs.set('skip', String(params.skip));
+    const str = qs.toString();
+    return request<{ items: AiReplyLogItem[]; total: number }>(`/ai/logs${str ? `?${str}` : ''}`);
+  },
+
+  testGemini: (prompt: string, apiKey?: string, model?: string) =>
+    request<{ text: string; tokensUsed: number; model: string; latencyMs: number }>('/ai/test', {
+      method: 'POST',
+      body: JSON.stringify({ prompt, apiKey, model }),
+    }),
+};
+
+// ==================== ONE TRAVELA & TRUE MATE — CRM API ====================
+
+export type LeadStatus =
+  | 'new'
+  | 'qualified'
+  | 'engaged'
+  | 'hot'
+  | 'quote_sent'
+  | 'call_scheduled'
+  | 'booked'
+  | 'past_customer'
+  | 'cold'
+  | 'lost';
+
+export interface CrmContact {
+  id: string;
+  name: string;
+  whatsappNumber: string;
+  phoneE164?: string | null;
+  phoneCountryCode?: string | null;
+  country?: string | null;
+  preferredCurrency?: string | null;
+  currencyConfirmedByCustomer?: boolean;
+  chatId?: string | null;
+  sessionId?: string | null;
+  email?: string | null;
+  destination?: string | null;
+  travelStartDate?: string | null;
+  returnDate?: string | null;
+  adults?: number | null;
+  children?: number | null;
+  childrenAges?: string | null;
+  rooms?: number | null;
+  budget?: number | null;
+  currency: string;
+  tripDuration?: string | null;
+  hotelPreference?: string | null;
+  transportPreference?: string | null;
+  specialRequirements?: string | null;
+  leadStatus: LeadStatus;
+  source: string;
+  campaign?: string | null;
+  assignedAgentId?: string | null;
+  nextFollowUpAt?: string | null;
+  lastContactAt?: string | null;
+  lastMessagePreview?: string | null;
+  internalNotes?: string | null;
+  aiEnabled: boolean;
+  optOut: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TravelPackage {
+  id: string;
+  packageCode: string;
+  name: string;
+  destination: string;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  category: string;
+  description?: string | null;
+  duration: string;
+  days: number;
+  nights: number;
+  startingPrice: number;
+  pricePerPerson: number;
+  childPrice: number;
+  currency: string;
+  availableDates: string[];
+  hotelCategory?: string | null;
+  accommodationDetails?: string | null;
+  transportationDetails?: string | null;
+  meals?: string | null;
+  sightseeing?: string | null;
+  activities?: string | null;
+  inclusions: string[];
+  exclusions: string[];
+  durationOptions?: Array<{
+    label: string;
+    days: number;
+    nights: number;
+    startingPrice: number;
+    pricePerPerson?: number;
+    summary?: string;
+  }>;
+  packageHighlights?: {
+    transferIncluded?: boolean;
+    stayIncluded?: boolean;
+    mealIncluded?: boolean;
+    sightseeingIncluded?: boolean;
+    guideIncluded?: boolean;
+    gstIncluded?: boolean;
+    tcsIncluded?: boolean;
+  };
+  itinerary: Array<{
+    day: number;
+    title: string;
+    description: string;
+    meals?: string;
+    transferVehicle?: string;
+    transferFrom?: string;
+    transferTo?: string;
+    transferStops?: string[];
+    activities?: string;
+    stayAt?: string;
+    checkInTime?: string;
+    checkOutTime?: string;
+    hotelCategory?: string;
+    breakfastIncluded?: boolean;
+    lunchIncluded?: boolean;
+    dinnerIncluded?: boolean;
+  }>;
+  termsAndConditions?: string | null;
+  images: string[];
+  featured: boolean;
+  availability: string;
+  isActive: boolean;
+  viewCount: number;
+  quoteCount: number;
+  bookingCount: number;
+  createdAt: string;
+}
+
+export interface CrmQuotation {
+  id: string;
+  quotationNumber: string;
+  contactId: string;
+  packageId?: string | null;
+  customerName: string;
+  contactNumber: string;
+  destination: string;
+  packageName: string;
+  travelDate?: string | null;
+  travellers: number;
+  rooms: number;
+  packagePrice: number;
+  additionalServices: Array<{ name: string; amount: number }>;
+  discount: number;
+  taxes: number;
+  totalAmount: number;
+  currency: string;
+  baseCurrency?: string;
+  baseTotalAmount?: number | null;
+  exchangeRate?: number | null;
+  exchangeRateAt?: string | null;
+  validUntil?: string | null;
+  termsAndConditions?: string | null;
+  status: 'draft' | 'sent' | 'viewed' | 'accepted' | 'rejected' | 'expired';
+  sentAt?: string | null;
+  createdAt: string;
+}
+
+export interface CrmBooking {
+  id: string;
+  bookingNumber: string;
+  contactId: string;
+  packageId?: string | null;
+  quotationId?: string | null;
+  customerName: string;
+  contactNumber: string;
+  packageName: string;
+  destination: string;
+  travelDate: string;
+  returnDate?: string | null;
+  adults: number;
+  children: number;
+  rooms: number;
+  totalAmount: number;
+  advancePayment: number;
+  remainingPayment: number;
+  currency: string;
+  baseCurrency?: string;
+  baseTotalAmount?: number | null;
+  exchangeRate?: number | null;
+  exchangeRateAt?: string | null;
+  paymentStatus: 'unpaid' | 'partially_paid' | 'paid' | 'refunded';
+  bookingStatus: 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
+  assignedAgentId?: string | null;
+  bookingDate: string;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface CrmFollowUp {
+  id: string;
+  contactId: string;
+  type: 'follow_up' | 'call';
+  scheduledAt: string;
+  completedAt?: string | null;
+  status: 'pending' | 'completed' | 'overdue' | 'cancelled';
+  assignedAgentId?: string | null;
+  notes?: string | null;
+  contact?: CrmContact | null;
+}
+
+export interface CrmTeamMember {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: 'super_admin' | 'admin' | 'sales_manager' | 'sales_agent' | 'operations';
+  permissions: string[];
+  allowedPages?: string[];
+  avatarUrl?: string | null;
+  hasPassword?: boolean;
+  isMasterKey?: boolean;
+  department?: string | null;
+  isActive: boolean;
+  stats?: {
+    assignedLeads: number;
+    bookingsCount: number;
+    confirmedRevenue: number;
+    totalBookingValue: number;
+  };
+}
+
+export interface WhatsAppAccount {
+  id: string;
+  accountName: string;
+  businessName: string;
+  displayPhoneNumber?: string | null;
+  phoneNumberId?: string | null;
+  wabaId?: string | null;
+  webhookVerifyToken?: string | null;
+  webhookUrl?: string;
+  accessTokenConfigured?: boolean;
+  accessTokenMasked?: string;
+  businessProfile?: string | null;
+  businessEmail?: string | null;
+  businessWebsite?: string | null;
+  businessAddress?: string | null;
+  termsAndConditions?: string | null;
+  logoUrl?: string | null;
+  isDefault: boolean;
+  isEnabled: boolean;
+  autoReply: boolean;
+  autoLeadCreation: boolean;
+  autoLeadClassification: boolean;
+  packageMatching: boolean;
+  followUpReminders: boolean;
+  aiEnabled: boolean;
+  aiSystemInstructions?: string | null;
+  aiWelcomeMessage?: string | null;
+  aiCommunicationStyle?: string | null;
+  aiHandoverRules?: string | null;
+  availablePackagesNote?: string | null;
+  connectionStatus: string;
+  lastError?: string | null;
+  lastVerifiedAt?: string | null;
+  lastConnectedAt?: string | null;
+  lastWebhookAt?: string | null;
+  lastMessageAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export const crmApi = {
+  getDashboard: (params?: { preset?: string; startDate?: string; endDate?: string; accountId?: string; sessionId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.preset) qs.set('preset', params.preset);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    if (params?.accountId) qs.set('accountId', params.accountId);
+    if (params?.sessionId) qs.set('sessionId', params.sessionId);
+    return request<any>(`/crm/dashboard${qs.toString() ? `?${qs.toString()}` : ''}`);
+  },
+
+  globalSearch: (q: string) => request<any>(`/crm/search?q=${encodeURIComponent(q)}`),
+
+  listNotifications: () => request<{ items: any[]; unreadCount: number }>('/crm/notifications'),
+  markNotificationRead: (id: string) =>
+    request<{ success: boolean }>(`/crm/notifications/${encodeURIComponent(id)}/read`, { method: 'PUT' }),
+  markAllNotificationsRead: () => request<{ success: boolean }>('/crm/notifications/read-all', { method: 'PUT' }),
+
+  listContacts: (params?: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    return request<{ items: CrmContact[]; total: number; counts: Record<string, number> }>(
+      `/crm/contacts${qs.toString() ? `?${qs.toString()}` : ''}`,
+    );
+  },
+  getContact: (id: string) => request<{ contact: CrmContact; activities: any[] }>(`/crm/contacts/${encodeURIComponent(id)}`),
+  createContact: (dto: Partial<CrmContact>) =>
+    request<CrmContact>('/crm/contacts', { method: 'POST', body: JSON.stringify(dto) }),
+  updateContact: (id: string, dto: Partial<CrmContact>) =>
+    request<CrmContact>(`/crm/contacts/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+  deleteContact: (id: string) =>
+    request<{ success: boolean }>(`/crm/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  addContactActivity: (id: string, dto: { type: string; description: string }) =>
+    request<any>(`/crm/contacts/${encodeURIComponent(id)}/activities`, { method: 'POST', body: JSON.stringify(dto) }),
+  importContacts: (contacts: Array<Partial<CrmContact>>) =>
+    request<{ imported: number }>('/crm/contacts/import', { method: 'POST', body: JSON.stringify({ contacts }) }),
+
+  listPackages: (params?: Record<string, string | number | boolean | undefined>) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    return request<{ items: TravelPackage[]; total: number }>(
+      `/crm/packages${qs.toString() ? `?${qs.toString()}` : ''}`,
+    );
+  },
+  getPackage: (id: string, trackView = false) =>
+    request<TravelPackage>(`/crm/packages/${encodeURIComponent(id)}?trackView=${trackView}`),
+  createPackage: (dto: Partial<TravelPackage>) =>
+    request<TravelPackage>('/crm/packages', { method: 'POST', body: JSON.stringify(dto) }),
+  updatePackage: (id: string, dto: Partial<TravelPackage>) =>
+    request<TravelPackage>(`/crm/packages/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+  duplicatePackage: (id: string) =>
+    request<TravelPackage>(`/crm/packages/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }),
+  deletePackage: (id: string) =>
+    request<{ success: boolean }>(`/crm/packages/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listQuotations: (params?: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    return request<{ items: CrmQuotation[]; total: number }>(
+      `/crm/quotations${qs.toString() ? `?${qs.toString()}` : ''}`,
+    );
+  },
+  createQuotation: (dto: Partial<CrmQuotation>) =>
+    request<CrmQuotation>('/crm/quotations', { method: 'POST', body: JSON.stringify(dto) }),
+  updateQuotation: (id: string, dto: Partial<CrmQuotation>) =>
+    request<CrmQuotation>(`/crm/quotations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+  sendQuotation: (id: string, data?: { sessionId?: string; message?: string }) =>
+    request<CrmQuotation>(`/crm/quotations/${encodeURIComponent(id)}/send`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    }),
+
+  listFollowUps: (params?: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    return request<{ items: CrmFollowUp[]; total: number }>(
+      `/crm/follow-ups${qs.toString() ? `?${qs.toString()}` : ''}`,
+    );
+  },
+  createFollowUp: (dto: { contactId: string; type?: 'follow_up' | 'call'; scheduledAt: string; assignedAgentId?: string; notes?: string }) =>
+    request<CrmFollowUp>('/crm/follow-ups', { method: 'POST', body: JSON.stringify(dto) }),
+  updateFollowUp: (id: string, dto: Partial<CrmFollowUp>) =>
+    request<CrmFollowUp>(`/crm/follow-ups/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+  deleteFollowUp: (id: string) =>
+    request<{ success: boolean }>(`/crm/follow-ups/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listBookings: (params?: Record<string, string | number | undefined>) => {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    });
+    return request<{ items: CrmBooking[]; total: number }>(
+      `/crm/bookings${qs.toString() ? `?${qs.toString()}` : ''}`,
+    );
+  },
+  getBooking: (id: string) => request<{ booking: CrmBooking; payments: any[] }>(`/crm/bookings/${encodeURIComponent(id)}`),
+  createBooking: (dto: Partial<CrmBooking>) =>
+    request<CrmBooking>('/crm/bookings', { method: 'POST', body: JSON.stringify(dto) }),
+  updateBooking: (id: string, dto: Partial<CrmBooking>) =>
+    request<CrmBooking>(`/crm/bookings/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+  recordPayment: (id: string, dto: { amount: number; method?: string; reference?: string; notes?: string }) =>
+    request<any>(`/crm/bookings/${encodeURIComponent(id)}/payments`, { method: 'POST', body: JSON.stringify(dto) }),
+
+  getMyProfile: () => request<CrmTeamMember>('/crm/team/me'),
+  updateMyProfile: (dto: {
+    name?: string;
+    phone?: string;
+    avatarUrl?: string | null;
+    currentPassword?: string;
+    newPassword?: string;
+  }) => request<CrmTeamMember>('/crm/team/me', { method: 'PUT', body: JSON.stringify(dto) }),
+  listTeam: () => request<CrmTeamMember[]>('/crm/team'),
+  createTeamMember: (dto: Partial<CrmTeamMember> & { password?: string }) =>
+    request<CrmTeamMember & { loginKey?: string }>('/crm/team', { method: 'POST', body: JSON.stringify(dto) }),
+  generateTeamLoginKey: (id: string) =>
+    request<{ loginKey: string; member: CrmTeamMember }>(`/crm/team/${encodeURIComponent(id)}/login-key`, {
+      method: 'POST',
+    }),
+  updateTeamMember: (id: string, dto: Partial<CrmTeamMember> & { password?: string }) =>
+    request<CrmTeamMember>(`/crm/team/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(dto) }),
+  deleteTeamMember: (id: string) =>
+    request<{ success: boolean }>(`/crm/team/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listWhatsAppAccounts: () => request<WhatsAppAccount[]>('/crm/whatsapp-accounts'),
+  getWhatsAppAccount: (id: string) => request<WhatsAppAccount>(`/crm/whatsapp-accounts/${encodeURIComponent(id)}`),
+  createWhatsAppAccount: (dto: Partial<WhatsAppAccount> & { accessToken?: string }) =>
+    request<WhatsAppAccount>('/crm/whatsapp-accounts', { method: 'POST', body: JSON.stringify(dto) }),
+  updateWhatsAppAccount: (id: string, dto: Partial<WhatsAppAccount> & { accessToken?: string }) =>
+    request<WhatsAppAccount>(`/crm/whatsapp-accounts/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(dto),
+    }),
+  deleteWhatsAppAccount: (id: string) =>
+    request<{ deleted: boolean }>(`/crm/whatsapp-accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  testWhatsAppAccount: (id: string) =>
+    request<{ ok: boolean; status: string; message: string }>(`/crm/whatsapp-accounts/${encodeURIComponent(id)}/test`, {
+      method: 'POST',
+    }),
+  connectWhatsAppAccount: (id: string) =>
+    request<{ ok: boolean; status: string; message: string; account: WhatsAppAccount }>(
+      `/crm/whatsapp-accounts/${encodeURIComponent(id)}/connect`,
+      { method: 'POST' },
+    ),
+  disconnectWhatsAppAccount: (id: string) =>
+    request<WhatsAppAccount>(`/crm/whatsapp-accounts/${encodeURIComponent(id)}/disconnect`, { method: 'POST' }),
+  setDefaultWhatsAppAccount: (id: string) =>
+    request<WhatsAppAccount>(`/crm/whatsapp-accounts/${encodeURIComponent(id)}/set-default`, { method: 'POST' }),
+
+  getWhatsAppCloudConfig: () => request<any>('/crm/whatsapp-cloud/config'),
+  updateWhatsAppCloudConfig: (dto: any) =>
+    request<any>('/crm/whatsapp-cloud/config', { method: 'PUT', body: JSON.stringify(dto) }),
+  testWhatsAppCloudConnection: () =>
+    request<{ ok: boolean; status: string; message: string }>('/crm/whatsapp-cloud/test', { method: 'POST' }),
+
+  getAdFormLinks: () =>
+    request<
+      Array<{
+        id: string;
+        token: string;
+        url: string;
+        packageId: string;
+        packageCode: string;
+        packageName: string;
+        destination: string;
+        duration: string;
+        packagePrice: number;
+        childPrice: number;
+        currency: string;
+        source: string;
+        submissionsCount: number;
+        createdAt: string;
+      }>
+    >('/crm/ad-forms'),
+
+  generateAdFormLink: (dto: { packageId: string; utmCampaign?: string; baseUrl?: string }) =>
+    request<{
+      form: any;
+      url: string;
+      package: {
+        id: string;
+        packageCode: string;
+        name: string;
+        destination: string;
+        duration: string;
+        pricePerPerson: number;
+        currency: string;
+      };
+    }>('/crm/ad-forms/generate', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  createBookingForm: (dto: {
+    contactId?: string;
+    sessionId?: string;
+    chatId?: string;
+    packageId: string;
+    sendWhatsApp?: boolean;
+    baseUrl?: string;
+  }) =>
+    request<{ form: any; url: string; whatsappSent: boolean }>('/crm/booking-forms', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  createDirectBookingFromChat: (dto: {
+    contactId?: string;
+    sessionId?: string;
+    chatId: string;
+    packageId: string;
+    fullName?: string;
+    email?: string;
+    city?: string;
+    travelStartDate?: string;
+    returnDate?: string;
+    adults?: number;
+    children?: number;
+    childrenAges?: string;
+    rooms?: number;
+    hotelCategory?: string;
+    mealPlan?: string;
+    flightRequired?: boolean;
+    visaRequired?: boolean;
+    specialRequests?: string;
+    sendWhatsApp?: boolean;
+  }) =>
+    request<{
+      bookingNumber: string;
+      bookingId: string;
+      contactId: string;
+      packageName: string;
+      destination: string;
+      totalAmount: number;
+      currency: string;
+      whatsappSent: boolean;
+    }>('/crm/bookings/direct-from-chat', {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    }),
+
+  getCurrencySettings: () => request<any>('/crm/currencies/settings'),
+  updateCurrencySettings: (dto: {
+    baseCurrency?: string;
+    supportedCurrencies?: string[];
+    provider?: string;
+    apiKey?: string;
+    cacheTtlMinutes?: number;
+    autoRefreshEnabled?: boolean;
+    fallbackToLastKnownRate?: boolean;
+    showBaseInrAlongsideForeign?: boolean;
+  }) => request<any>('/crm/currencies/settings', { method: 'PUT', body: JSON.stringify(dto) }),
+  getCurrencyRates: () => request<Array<{ targetCurrency: string; rate: number; provider: string; fetchedAt: string; expiresAt: string }>>('/crm/currencies/rates'),
+  refreshCurrencyRates: () => request<{ ok: boolean; count: number; provider: string; error?: string }>('/crm/currencies/refresh', { method: 'POST' }),
+  getCurrencyLogs: (limit = 30) => request<any[]>(`/crm/currencies/logs?limit=${limit}`),
+  convertCurrency: (amount: number, to: string, contactId?: string) =>
+    request<any>(`/crm/currencies/convert?amount=${encodeURIComponent(String(amount))}&to=${encodeURIComponent(to)}${contactId ? `&contactId=${encodeURIComponent(contactId)}` : ''}`),
+
+  getPublicBookingForm: async (token: string) => {
+    const res = await fetch(`/api/crm/public/booking-form/${encodeURIComponent(token)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ message: 'Invalid or expired booking link' }));
+      throw new Error(err.message || 'Invalid or expired booking link');
+    }
+    return res.json();
+  },
+
+  submitPublicBookingForm: async (token: string, dto: Record<string, unknown>) => {
+    const res = await fetch(`/api/crm/public/booking-form/${encodeURIComponent(token)}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dto),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ message: 'Failed to submit booking form' }));
+      throw new Error(err.message || 'Failed to submit booking form');
+    }
+    return res.json();
+  },
+
+  submitWebsiteEnquiry: async (dto: Record<string, unknown>) => {
+    const res = await fetch('/api/crm/public/website-enquiry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dto),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ message: 'Failed to submit website enquiry' }));
+      throw new Error(err.message || 'Failed to submit website enquiry');
+    }
+    return res.json();
+  },
+
+  // ==================== LEAD FORMS ====================
+
+  listLeadForms: (params?: { status?: string; formType?: string; take?: number; skip?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.formType) qs.set('formType', params.formType);
+    if (params?.take) qs.set('take', String(params.take));
+    if (params?.skip) qs.set('skip', String(params.skip));
+    const qStr = qs.toString();
+    return request<{ items: any[]; total: number }>(`/crm/lead-forms${qStr ? `?${qStr}` : ''}`);
+  },
+
+  getLeadForm: (id: string) =>
+    request<any>(`/crm/lead-forms/${id}`),
+
+  createLeadForm: (dto: Record<string, unknown>) =>
+    request<any>('/crm/lead-forms', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dto),
+    }),
+
+  updateLeadForm: (id: string, dto: Record<string, unknown>) =>
+    request<any>(`/crm/lead-forms/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dto),
+    }),
+
+  publishLeadForm: (id: string) =>
+    request<any>(`/crm/lead-forms/${id}/publish`, { method: 'POST' }),
+
+  unpublishLeadForm: (id: string) =>
+    request<any>(`/crm/lead-forms/${id}/unpublish`, { method: 'POST' }),
+
+  duplicateLeadForm: (id: string) =>
+    request<any>(`/crm/lead-forms/${id}/duplicate`, { method: 'POST' }),
+
+  deleteLeadForm: (id: string) =>
+    request<any>(`/crm/lead-forms/${id}`, { method: 'DELETE' }),
+
+  getLeadFormAnalytics: (params?: { formId?: string; leadSource?: string; startDate?: string; endDate?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.formId) qs.set('formId', params.formId);
+    if (params?.leadSource) qs.set('leadSource', params.leadSource);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const qStr = qs.toString();
+    return request<any>(`/crm/lead-forms/analytics${qStr ? `?${qStr}` : ''}`);
+  },
+
+  listLeadFormSubmissions: (params?: { formId?: string; contactId?: string; take?: number; skip?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.formId) qs.set('formId', params.formId);
+    if (params?.contactId) qs.set('contactId', params.contactId);
+    if (params?.take) qs.set('take', String(params.take));
+    if (params?.skip) qs.set('skip', String(params.skip));
+    const qStr = qs.toString();
+    return request<{ items: any[]; total: number }>(`/crm/lead-forms/submissions${qStr ? `?${qStr}` : ''}`);
+  },
 };

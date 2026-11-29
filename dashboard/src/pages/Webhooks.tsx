@@ -24,6 +24,7 @@ import { isComposingKey } from '../utils/composition';
 import { isHttpMediaUrl } from '../utils/bulkMedia';
 import { useRole } from '../hooks/useRole';
 import { useToast } from '../hooks/useToast';
+import { useWhatsAppAccount } from '../contexts/WhatsAppAccountContext';
 import {
   useWebhooksQuery,
   useSessionsQuery,
@@ -233,9 +234,14 @@ export function Webhooks() {
   const { t } = useTranslation();
   useDocumentTitle(t('webhooks.title'));
   const { canWrite } = useRole();
+  const { selectedSessionId } = useWhatsAppAccount();
   // GET /webhooks is OPERATOR-only and the gateway records every refusal as a failed authentication, so a key
   // that cannot write is not sent it.
-  const { data: webhooks = [], isLoading: loadingWebhooks, error: webhooksError } = useWebhooksQuery(canWrite);
+  const { data: rawWebhooks = [], isLoading: loadingWebhooks, error: webhooksError } = useWebhooksQuery(canWrite);
+  const webhooks =
+    selectedSessionId && selectedSessionId !== 'all'
+      ? rawWebhooks.filter(w => w.sessionId === selectedSessionId)
+      : rawWebhooks;
   const { data: sessions = [] } = useSessionsQuery();
   const loading = loadingWebhooks;
   const createMutation = useCreateWebhookMutation();
