@@ -121,7 +121,7 @@ export class WhatsAppCloudService {
   async createAccount(dto: CreateWhatsAppAccountDto) {
     await this.getOrCreateConfig();
     if (dto.isDefault) {
-      await this.configRepo.update({}, { isDefault: false });
+      await this.configRepo.update({ isDefault: true }, { isDefault: false });
     }
     const { accessToken, ...rest } = dto;
     const entity = this.configRepo.create({
@@ -138,7 +138,7 @@ export class WhatsAppCloudService {
   async updateAccount(id: string, dto: UpdateWhatsAppAccountDto) {
     const acc = await this.getAccountById(id);
     if (dto.isDefault) {
-      await this.configRepo.update({}, { isDefault: false });
+      await this.configRepo.update({ isDefault: true }, { isDefault: false });
     }
     if (dto.accessToken && dto.accessToken.trim()) {
       acc.accessTokenEncrypted = this.encryptToken(dto.accessToken.trim());
@@ -154,7 +154,7 @@ export class WhatsAppCloudService {
 
   async setDefaultAccount(id: string) {
     const acc = await this.getAccountById(id);
-    await this.configRepo.update({}, { isDefault: false });
+    await this.configRepo.update({ isDefault: true }, { isDefault: false });
     acc.isDefault = true;
     const saved = await this.configRepo.save(acc);
     return this.maskAccount(saved);

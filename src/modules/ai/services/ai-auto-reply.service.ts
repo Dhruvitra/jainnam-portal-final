@@ -420,9 +420,9 @@ export class AiAutoReplyService {
               custom_package: 'Custom Itinerary Requested',
             };
             await this.crmContactsService.createNotification(
-              reasonTitles[extracted.handoverReason] || 'Travel Consultant Handover',
-              `${contact.name} triggered handover (${extracted.handoverReason}): "${promptText.slice(0, 120)}"`,
-              'ai',
+              reasonTitles[extracted.handoverReason] || 'Human Agent Requested',
+              `${contact.name} requested agent handover (${extracted.handoverReason}): "${promptText.slice(0, 120)}"`,
+              'agent_requested',
               'contact',
               contact.id,
             );

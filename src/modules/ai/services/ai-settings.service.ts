@@ -144,7 +144,7 @@ export class AiSettingsService {
 
     // Keep Gemini API key shared across global + all existing session rows
     if (updatedApiKey) {
-      await this.settingsRepo.update({}, { geminiApiKey: updatedApiKey });
+      await this.settingsRepo.createQueryBuilder().update().set({ geminiApiKey: updatedApiKey }).execute();
       const globalRow = await this.settingsRepo.findOne({ where: { sessionId: IsNull() } });
       if (!globalRow) {
         const base = await this.getEffectiveSettings();

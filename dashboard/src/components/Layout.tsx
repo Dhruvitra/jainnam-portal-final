@@ -40,6 +40,7 @@ import {
   Plus,
   ChevronRight,
   ChevronDown,
+  Volume2,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { useRole, type UserRole } from '../hooks/useRole';
@@ -47,6 +48,12 @@ import { resolveSupportedLanguage, rtlLanguages } from '../i18n';
 import { crmApi, healthApi, infraApi, type CrmTeamMember } from '../services/api';
 import { WhatsAppAccountSwitcher } from './WhatsAppAccountSwitcher';
 import { isComposingKey } from '../utils/composition';
+import {
+  playAgentAlertSound,
+  showDesktopAlert,
+  flashTabTitle,
+  requestNotificationPermission,
+} from '../utils/soundAlert';
 import './Layout.css';
 
 interface LayoutProps {
@@ -129,23 +136,95 @@ export function Layout({ onLogout: _onLogout, userRole }: LayoutProps) {
   });
   const toggleGroup = (group: string) => setOpenGroups(prev => ({ ...prev, [group]: !prev[group] }));
   const [notifs, setNotifs] = useState<{ items: any[]; unreadCount: number }>({ items: [], unreadCount: 0 });
+  const [pendingAgentRequests, setPendingAgentRequests] = useState<any[]>([]);
+  const [showAgentAlertBanner, setShowAgentAlertBanner] = useState(false);
+  const knownNotifIdsRef = useRef<Set<string>>(new Set());
+  const isInitialFetchRef = useRef(true);
+
+  // Resume AudioContext & ask notification permissions on first user gesture
+  useEffect(() => {
+    const handleGesture = () => {
+      requestNotificationPermission().catch(() => undefined);
+      window.removeEventListener('click', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+    window.addEventListener('click', handleGesture, { once: true });
+    window.addEventListener('keydown', handleGesture, { once: true });
+    return () => {
+      window.removeEventListener('click', handleGesture);
+      window.removeEventListener('keydown', handleGesture);
+    };
+  }, []);
+
+  const handleIncomingNotifications = (res: { items: any[]; unreadCount: number }) => {
+    setNotifs(res);
+
+    // Identify pending agent requests (human agent requested, handover, complaint, urgent)
+    const unreadAgentRequests = (res.items || []).filter(
+      (n: any) =>
+        !n.isRead &&
+        (n.type === 'agent_requested' ||
+          n.type === 'ai' ||
+          n.title?.toLowerCase().includes('agent') ||
+          n.title?.toLowerCase().includes('handover') ||
+          n.title?.toLowerCase().includes('complaint'))
+    );
+
+    if (isInitialFetchRef.current) {
+      isInitialFetchRef.current = false;
+      // Populate known set with all current IDs
+      (res.items || []).forEach((n: any) => knownNotifIdsRef.current.add(n.id));
+
+      // CASE: Next-Day / Office-Closed Catch-up!
+      // If user opens dashboard and there are pending unread agent requests from overnight:
+      if (unreadAgentRequests.length > 0) {
+        setPendingAgentRequests(unreadAgentRequests);
+        setShowAgentAlertBanner(true);
+        // Play urgent alert chime
+        playAgentAlertSound('urgent');
+        flashTabTitle(`(${unreadAgentRequests.length}) 🔔 Agent Requested!`, 12);
+        showDesktopAlert(
+          `🔔 Jainam CRM: ${unreadAgentRequests.length} Pending Agent Request(s)`,
+          `Customers requested to speak with an agent while offline. Click to open chats.`,
+          () => navigate('/crm/inbox')
+        );
+      }
+    } else {
+      // CASE: Real-time incoming agent request while dashboard is open or running in background
+      const newRequests = unreadAgentRequests.filter((n: any) => !knownNotifIdsRef.current.has(n.id));
+      if (newRequests.length > 0) {
+        newRequests.forEach((n: any) => knownNotifIdsRef.current.add(n.id));
+        setPendingAgentRequests(prev => [...newRequests, ...prev]);
+        setShowAgentAlertBanner(true);
+        playAgentAlertSound('urgent');
+        flashTabTitle(`🔔 ${newRequests[0].title || 'Agent Requested!'}`, 10);
+        showDesktopAlert(
+          `🔔 Jainam CRM: ${newRequests[0].title || 'Agent Requested'}`,
+          newRequests[0].message || 'A customer is requesting to speak with an agent.',
+          () => navigate('/crm/inbox')
+        );
+      }
+    }
+  };
 
   useEffect(() => {
     let active = true;
     crmApi
       .listNotifications()
       .then(res => {
-        if (active) setNotifs(res);
+        if (active && res) handleIncomingNotifications(res);
       })
       .catch(() => undefined);
+
     const id = setInterval(() => {
       crmApi
         .listNotifications()
         .then(res => {
-          if (active) setNotifs(res);
+          if (active && res) handleIncomingNotifications(res);
         })
         .catch(() => undefined);
-    }, 30_000);
+    }, 15_000); // 15-second fast polling for timely alerts
+
     return () => {
       active = false;
       clearInterval(id);
@@ -631,14 +710,43 @@ export function Layout({ onLogout: _onLogout, userRole }: LayoutProps) {
                 <div className="top-popover-menu">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 8px 8px', borderBottom: '1px solid var(--border)' }}>
                     <strong style={{ fontSize: '0.84rem' }}>Notifications</strong>
-                    <button
-                      style={{ background: 'none', border: 'none', color: '#C89B3C', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
-                      onClick={() => {
-                        crmApi.markAllNotificationsRead().then(() => setNotifs(n => ({ ...n, unreadCount: 0 })));
-                      }}
-                    >
-                      Mark all read
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playAgentAlertSound('urgent');
+                          requestNotificationPermission();
+                        }}
+                        style={{
+                          background: 'rgba(200, 155, 60, 0.12)',
+                          border: '1px solid #C89B3C',
+                          color: '#C89B3C',
+                          fontSize: '0.72rem',
+                          borderRadius: 4,
+                          cursor: 'pointer',
+                          padding: '2px 6px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontWeight: 600,
+                        }}
+                        title="Test Agent Alert Sound"
+                      >
+                        <Volume2 size={12} /> Test Sound
+                      </button>
+                      <button
+                        style={{ background: 'none', border: 'none', color: '#C89B3C', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
+                        onClick={() => {
+                          crmApi.markAllNotificationsRead().then(() => {
+                            setNotifs(n => ({ ...n, unreadCount: 0 }));
+                            setShowAgentAlertBanner(false);
+                            setPendingAgentRequests([]);
+                          });
+                        }}
+                      >
+                        Mark all read
+                      </button>
+                    </div>
                   </div>
                   {(notifs.items || []).length === 0 ? (
                     <div style={{ padding: '1rem', textAlign: 'center', fontSize: '0.82rem', color: '#667085' }}>
@@ -665,6 +773,76 @@ export function Layout({ onLogout: _onLogout, userRole }: LayoutProps) {
             </span>
           </div>
         </header>
+
+        {showAgentAlertBanner && pendingAgentRequests.length > 0 && (
+          <div
+            style={{
+              background: 'linear-gradient(90deg, #991b1b, #dc2626)',
+              color: '#ffffff',
+              padding: '10px 20px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              boxShadow: '0 4px 14px rgba(185, 28, 28, 0.35)',
+              position: 'sticky',
+              top: 0,
+              zIndex: 90,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.88rem' }}>
+              <span style={{ fontSize: '1.25rem' }}>🔔</span>
+              <div>
+                <strong>Customer Requested Human Agent:</strong>{' '}
+                {pendingAgentRequests.length} customer(s) requested to speak directly with an agent!
+                {pendingAgentRequests[0]?.message ? (
+                  <span style={{ opacity: 0.9, marginLeft: 6 }}>
+                    ({pendingAgentRequests[0].message.length > 80
+                      ? `${pendingAgentRequests[0].message.slice(0, 80)}...`
+                      : pendingAgentRequests[0].message})
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  navigate('/crm/inbox');
+                  setShowAgentAlertBanner(false);
+                }}
+                style={{
+                  background: '#ffffff',
+                  color: '#991b1b',
+                  border: 'none',
+                  padding: '6px 16px',
+                  borderRadius: 6,
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.15)',
+                }}
+              >
+                Open Inbox
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAgentAlertBanner(false)}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  color: '#ffffff',
+                  border: 'none',
+                  padding: '6px 12px',
+                  borderRadius: 6,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
         <ErrorBoundary resetKey={pathname}>
           <Outlet />
