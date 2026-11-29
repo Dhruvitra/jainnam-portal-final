@@ -1,0 +1,203 @@
+.crm-broadcast-page {
+  padding: 1.5rem 2rem;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.broadcast-grid {
+  display: grid;
+  grid-template-columns: 1fr 420px;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .broadcast-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.broadcast-card {
+  background: var(--bg-card, #ffffff);
+  border: 1px solid var(--border, #EAE4D7);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.broadcast-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border, #EAE4D7);
+}
+
+.broadcast-step-badge {
+  background: linear-gradient(135deg, #b8892a, #d4a843);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.broadcast-card-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary, #1e293b);
+}
+
+/* Audience Filter Tabs */
+.audience-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.audience-tab {
+  padding: 0.4rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--border, #EAE4D7);
+  background: var(--bg-light, #FAF8F4);
+  color: var(--text-secondary, #64748b);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.audience-tab:hover {
+  background: #f1ebd8;
+  color: #b8892a;
+}
+
+.audience-tab.active {
+  background: #b8892a;
+  color: #ffffff;
+  border-color: #b8892a;
+}
+
+/* Contacts Selection Table */
+.broadcast-contacts-table-wrap {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border, #EAE4D7);
+  border-radius: 8px;
+  margin-top: 0.75rem;
+}
+
+.broadcast-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.broadcast-table th {
+  background: var(--bg-light, #FAF8F4);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-weight: 600;
+  color: var(--text-secondary, #64748b);
+  border-bottom: 1px solid var(--border, #EAE4D7);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.broadcast-table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border, #EAE4D7);
+  color: var(--text-primary, #1e293b);
+}
+
+.broadcast-table tr:hover {
+  background: rgba(184, 137, 42, 0.04);
+}
+
+/* Live WhatsApp Preview */
+.whatsapp-preview-card {
+  background: #eae6df;
+  background-image: radial-gradient(#d3cdc4 1px, transparent 1px);
+  background-size: 16px 16px;
+  border-radius: 12px;
+  padding: 1rem;
+  border: 1px solid #d5cec5;
+}
+
+.whatsapp-chat-bubble {
+  background: #ffffff;
+  border-radius: 8px 8px 8px 0px;
+  padding: 0.75rem 0.9rem;
+  max-width: 92%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  position: relative;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: #111b21;
+  word-break: break-word;
+}
+
+.whatsapp-bubble-time {
+  text-align: right;
+  font-size: 0.68rem;
+  color: #667781;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+/* Progress & Live Controls */
+.progress-bar-wrap {
+  background: #e2e8f0;
+  height: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 0.75rem 0;
+}
+
+.progress-bar-fill {
+  background: linear-gradient(90deg, #16a34a, #22c55e);
+  height: 100%;
+  transition: width 0.3s ease;
+}
+
+.broadcast-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.status-sent {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.status-sending {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.status-failed {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.status-pending {
+  background: #f1f5f9;
+  color: #64748b;
+}

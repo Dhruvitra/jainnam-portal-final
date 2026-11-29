@@ -57,6 +57,7 @@ const CrmAnalytics = lazy(() => import('./pages/crm/CrmAnalytics').then(m => ({ 
 const CrmTeam = lazy(() => import('./pages/crm/CrmTeam').then(m => ({ default: m.CrmTeam })));
 const CrmSettings = lazy(() => import('./pages/crm/CrmSettings').then(m => ({ default: m.CrmSettings })));
 const CrmAdForms = lazy(() => import('./pages/crm/CrmAdForms').then(m => ({ default: m.CrmAdForms })));
+const CrmBroadcast = lazy(() => import('./pages/crm/CrmBroadcast').then(m => ({ default: m.CrmBroadcast })));
 const ProfileSettings = lazy(() => import('./pages/ProfileSettings').then(m => ({ default: m.ProfileSettings })));
 const WhatsAppAccounts = lazy(() =>
   import('./pages/crm/WhatsAppAccounts').then(m => ({ default: m.WhatsAppAccounts })),
@@ -277,6 +278,7 @@ function AppContent() {
                   <Route path="crm/follow-ups" element={<CrmFollowUps />} />
                   <Route path="crm/bookings" element={<CrmBookings />} />
                   <Route path="crm/ad-forms" element={<CrmAdForms />} />
+                  <Route path="crm/broadcast" element={<CrmBroadcast />} />
                   <Route path="crm/analytics" element={<CrmAnalytics />} />
                   <Route path="crm/team" element={<CrmTeam />} />
                   <Route path="crm/whatsapp-accounts" element={<WhatsAppAccounts />} />
