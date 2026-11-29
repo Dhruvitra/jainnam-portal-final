@@ -55,6 +55,7 @@ export function Login({ onLogin }: LoginProps) {
     session: LoginSessionResult;
     member: CrmTeamMember;
   } | null>(null);
+  const [setupEmail, setSetupEmail] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
   const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [setupAvatarUrl, setSetupAvatarUrl] = useState<string | null>(null);
@@ -142,8 +143,11 @@ export function Login({ onLogin }: LoginProps) {
         };
         try {
           const profile = await crmApi.getMyProfile();
-          if (profile && !profile.isMasterKey && !profile.hasPassword) {
+          // If first time login (no password set, or profile has no avatar, or default placeholder email), require compulsory setup
+          const isPlaceholderEmail = !profile?.email || profile.email.endsWith('@onetravels.local');
+          if (profile && (!profile.hasPassword || !profile.avatarUrl || isPlaceholderEmail)) {
             setSetupAvatarUrl(profile.avatarUrl || null);
+            setSetupEmail(isPlaceholderEmail ? '' : profile.email);
             setFirstTimeSetup({ session: sessionResult, member: profile });
             return;
           }
@@ -194,23 +198,37 @@ export function Login({ onLogin }: LoginProps) {
             onSubmit={async e => {
               e.preventDefault();
               setError('');
+
+              if (!setupAvatarUrl) {
+                setError('Profile photo / Avatar is compulsory. Please upload your photo.');
+                return;
+              }
+
+              const cleanEmail = setupEmail.trim().toLowerCase();
+              if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+                setError('Valid Email ID is compulsory. Please enter your email.');
+                return;
+              }
+
               if (setupPassword.trim().length < 4) {
-                setError('Please choose a password (at least 4 characters).');
+                setError('Password is compulsory (at least 4 characters).');
                 return;
               }
               if (setupPassword.trim() !== setupConfirmPassword.trim()) {
                 setError('Passwords do not match.');
                 return;
               }
+
               setIsLoading(true);
               try {
                 await crmApi.updateMyProfile({
+                  email: cleanEmail,
                   newPassword: setupPassword.trim(),
                   avatarUrl: setupAvatarUrl,
                 });
                 onLogin(firstTimeSetup.session);
               } catch (err: any) {
-                setError(err?.message || 'Failed to save setup');
+                setError(err?.message || 'Failed to save profile setup');
               } finally {
                 setIsLoading(false);
               }
@@ -218,25 +236,32 @@ export function Login({ onLogin }: LoginProps) {
           >
             <div style={{ textAlign: 'center', marginBottom: 14 }}>
               <h3 style={{ margin: '0 0 4px', fontSize: '1.1rem' }}>
-                Welcome, {firstTimeSetup.member.name}!
+                Welcome, {firstTimeSetup.member.name || 'Admin'}!
               </h3>
               <p style={{ margin: 0, fontSize: '0.84rem', color: '#64748b' }}>
-                First-time setup: Set your password &amp; avatar for future logins.
+                First-time setup: Avatar, Email, and Password are <strong>compulsory</strong> to proceed.
               </p>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginBottom: 16 }}>
               {setupAvatarUrl ? (
                 <img
                   src={setupAvatarUrl}
                   alt="Avatar"
-                  style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', border: '2px solid #b8892a' }}
+                  style={{
+                    width: 76,
+                    height: 76,
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    border: '3px solid #16a34a',
+                    boxShadow: '0 2px 8px rgba(22, 163, 74, 0.25)',
+                  }}
                 />
               ) : (
                 <div
                   style={{
-                    width: 72,
-                    height: 72,
+                    width: 76,
+                    height: 76,
                     borderRadius: '50%',
                     background: 'linear-gradient(135deg, #b8892a, #d4a843)',
                     color: '#fff',
@@ -245,6 +270,7 @@ export function Login({ onLogin }: LoginProps) {
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    border: '3px dashed #dc2626',
                   }}
                 >
                   {(firstTimeSetup.member.name || 'U')
@@ -262,12 +288,14 @@ export function Login({ onLogin }: LoginProps) {
                   gap: 6,
                   fontSize: '0.82rem',
                   fontWeight: 600,
-                  padding: '6px 12px',
+                  padding: '6px 14px',
                   borderRadius: 8,
-                  border: '1px solid var(--border, #d0d5dd)',
+                  border: setupAvatarUrl ? '1px solid #16a34a' : '1px solid #dc2626',
+                  color: setupAvatarUrl ? '#16a34a' : '#dc2626',
+                  background: setupAvatarUrl ? '#f0fdf4' : '#fef2f2',
                 }}
               >
-                <Camera size={14} /> Upload Avatar (Optional)
+                <Camera size={14} /> {setupAvatarUrl ? 'Change Avatar * (Selected)' : 'Upload Avatar * (Compulsory)'}
                 <input
                   type="file"
                   accept="image/*"
@@ -283,10 +311,31 @@ export function Login({ onLogin }: LoginProps) {
                   }}
                 />
               </label>
+              <span style={{ fontSize: '0.76rem', color: setupAvatarUrl ? '#16a34a' : '#dc2626', fontWeight: 600 }}>
+                {setupAvatarUrl ? '✓ Photo uploaded' : '* Profile photo is mandatory'}
+              </span>
             </div>
 
             <div className="input-group">
-              <label htmlFor="setupPass">Set Password *</label>
+              <label htmlFor="setupEmail">
+                Email ID <span style={{ color: '#dc2626' }}>*</span> (Compulsory)
+              </label>
+              <div className="input-wrapper">
+                <input
+                  id="setupEmail"
+                  type="email"
+                  value={setupEmail}
+                  onChange={e => setSetupEmail(e.target.value)}
+                  placeholder="Enter your email address"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="input-group">
+              <label htmlFor="setupPass">
+                Set Password <span style={{ color: '#dc2626' }}>*</span> (min. 4 characters)
+              </label>
               <div className="input-wrapper">
                 <input
                   id="setupPass"
@@ -294,11 +343,15 @@ export function Login({ onLogin }: LoginProps) {
                   value={setupPassword}
                   onChange={e => setSetupPassword(e.target.value)}
                   placeholder="Create your login password"
+                  required
                 />
               </div>
             </div>
+
             <div className="input-group">
-              <label htmlFor="setupConfirmPass">Confirm Password *</label>
+              <label htmlFor="setupConfirmPass">
+                Confirm Password <span style={{ color: '#dc2626' }}>*</span>
+              </label>
               <div className="input-wrapper">
                 <input
                   id="setupConfirmPass"
@@ -306,6 +359,7 @@ export function Login({ onLogin }: LoginProps) {
                   value={setupConfirmPassword}
                   onChange={e => setSetupConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
+                  required
                 />
               </div>
               {error && (
@@ -316,7 +370,7 @@ export function Login({ onLogin }: LoginProps) {
             </div>
 
             <button type="submit" className="connect-btn" disabled={isLoading}>
-              {isLoading ? 'Saving...' : 'Save & Continue to Dashboard'}
+              {isLoading ? 'Saving...' : 'Save & Complete Setup'}
             </button>
           </form>
         ) : (

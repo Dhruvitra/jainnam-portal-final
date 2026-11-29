@@ -234,7 +234,7 @@ export class CrmTeamService {
       // Create a linked profile row for this Master/API key so name & avatar persist
       member = this.teamRepo.create({
         name: dto.name?.trim() || apiKey.name || 'Administrator',
-        email: `admin-${apiKey.id.slice(0, 8)}@onetravels.local`,
+        email: dto.email?.trim().toLowerCase() || `admin-${apiKey.id.slice(0, 8)}@onetravels.local`,
         role: apiKey.role === ApiKeyRole.ADMIN ? 'super_admin' : 'operations',
         permissions: ['*'],
         allowedPages: ['*'],
@@ -243,6 +243,14 @@ export class CrmTeamService {
       });
     }
     if (dto.name !== undefined && dto.name.trim()) member.name = dto.name.trim();
+    if (dto.email !== undefined && dto.email.trim()) {
+      const cleanEmail = dto.email.trim().toLowerCase();
+      const existing = await this.teamRepo.findOne({ where: { email: cleanEmail } });
+      if (existing && existing.id !== member.id) {
+        throw new BadRequestException('Email is already registered with another account');
+      }
+      member.email = cleanEmail;
+    }
     if (dto.phone !== undefined) member.phone = dto.phone?.trim() || null;
     if (dto.avatarUrl !== undefined) member.avatarUrl = dto.avatarUrl || null;
 

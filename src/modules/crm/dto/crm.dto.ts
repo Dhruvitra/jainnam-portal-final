@@ -978,6 +978,10 @@ export class UpdateMyProfileDto {
 
   @IsOptional()
   @IsString()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
   phone?: string;
 
   @IsOptional()

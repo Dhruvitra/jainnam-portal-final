@@ -2411,6 +2411,7 @@ export const crmApi = {
   getMyProfile: () => request<CrmTeamMember>('/crm/team/me'),
   updateMyProfile: (dto: {
     name?: string;
+    email?: string;
     phone?: string;
     avatarUrl?: string | null;
     currentPassword?: string;
