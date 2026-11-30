@@ -56,7 +56,7 @@ export class AiSettingsService {
           sessionId: null,
           enabled: true,
           geminiApiKey: sanitizeApiKey(process.env.GEMINI_API_KEY),
-          model: 'gemini-flash-lite-latest',
+          model: 'gemini-1.5-flash',
           personality: 'friendly',
           botName: 'AI Assistant',
           systemInstructions: null,
@@ -64,7 +64,7 @@ export class AiSettingsService {
           temperature: 0.7,
           maxTokens: 500,
           contextLength: 10,
-          replyDelaySeconds: 1,
+          replyDelaySeconds: 0,
           rateLimitPerMinute: 10,
           dailyLimit: 1000,
           ignoreGroups: true,
@@ -93,6 +93,15 @@ export class AiSettingsService {
       settings.geminiApiKey = sanitizeApiKey(process.env.GEMINI_API_KEY);
     } else if (settings.geminiApiKey) {
       settings.geminiApiKey = sanitizeApiKey(settings.geminiApiKey);
+    }
+
+    // Automatically normalize legacy or invalid models to high-speed gemini-1.5-flash
+    if (
+      !settings.model ||
+      settings.model === 'gemini-flash-lite-latest' ||
+      settings.model === 'gemini-3.5-flash-lite'
+    ) {
+      settings.model = 'gemini-1.5-flash';
     }
 
     this.settingsCache.set(cacheKey, { settings, expiresAt: now + this.CACHE_TTL_MS });

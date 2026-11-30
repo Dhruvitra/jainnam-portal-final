@@ -41,13 +41,21 @@ export class GeminiService {
       throw new Error('Gemini API key is not configured');
     }
 
-    const primaryModel = options.model || 'gemini-flash-lite-latest';
+    const requestedModel = options.model?.trim();
+    // Normalize deprecated or invalid model names to official high-speed Google models
+    const primaryModel =
+      !requestedModel ||
+      requestedModel === 'gemini-flash-lite-latest' ||
+      requestedModel === 'gemini-3.5-flash-lite'
+        ? 'gemini-1.5-flash'
+        : requestedModel;
+
     const candidateModels = Array.from(
-      new Set([primaryModel, 'gemini-flash-lite-latest', 'gemini-3.5-flash-lite']),
+      new Set([primaryModel, 'gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-8b']),
     );
     const temperature = typeof options.temperature === 'number' ? Math.max(0, Math.min(2, options.temperature)) : 0.7;
     const maxOutputTokens = typeof options.maxTokens === 'number' ? Math.max(50, Math.min(4096, options.maxTokens)) : 500;
-    const timeoutMs = options.timeoutMs || 20_000;
+    const timeoutMs = options.timeoutMs || 12_000;
 
     // Build multi-turn contents
     const contents: Array<{

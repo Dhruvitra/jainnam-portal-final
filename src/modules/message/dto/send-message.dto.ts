@@ -215,6 +215,13 @@ export class SendTextMessageDto {
   @IsString()
   @IsNotEmpty()
   quotedMessageId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Whether to simulate typing presence before sending. Set false for instant automated dispatch.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  simulateTyping?: boolean;
 }
 
 /**
@@ -332,6 +339,13 @@ export class SendMediaMessageDto {
   @IsString()
   @IsNotEmpty()
   quotedMessageId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Whether to simulate typing presence before sending. Set false for instant automated dispatch.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  simulateTyping?: boolean;
 }
 
 /**

@@ -17,7 +17,7 @@ export class AiSettings {
   @Column({ type: 'varchar', nullable: true })
   geminiApiKey?: string | null;
 
-  @Column({ type: 'varchar', default: 'gemini-flash-lite-latest' })
+  @Column({ type: 'varchar', default: 'gemini-1.5-flash' })
   model!: string;
 
   @Column({ type: 'varchar', default: 'friendly' })
@@ -41,7 +41,7 @@ export class AiSettings {
   @Column({ type: 'int', default: 10 })
   contextLength!: number;
 
-  @Column({ type: 'int', default: 1 })
+  @Column({ type: 'int', default: 0 })
   replyDelaySeconds!: number;
 
   @Column({ type: 'int', default: 10 })

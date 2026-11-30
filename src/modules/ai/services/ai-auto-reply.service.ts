@@ -342,26 +342,27 @@ export class AiAutoReplyService {
 
       const recordedUserText = audioData && !(body || '').trim() ? '[Voice/Audio message]' : promptText;
 
-      // Record incoming user message
-      await this.conversationService.recordMessage({
-        conversationId: conv.id,
-        sessionId,
-        chatId,
-        role: 'user',
-        sender: 'contact',
-        text: recordedUserText,
-        waMessageId,
-      });
+      // Trigger instant typing presence on WhatsApp so the customer sees activity
+      this.sendTypingState(sessionId, chatId);
 
-      // Retrieve conversation history
-      const history = await this.conversationService.getGeminiHistory(
-        sessionId,
-        chatId,
-        settings.contextLength,
-      );
-
-      // Retrieve active knowledge base entries
-      const knowledgeContext = await this.knowledgeBaseService.getActiveKnowledgeContext(sessionId);
+      // Record incoming user message, fetch history, and knowledge base in parallel
+      const [, history, knowledgeContext] = await Promise.all([
+        this.conversationService.recordMessage({
+          conversationId: conv.id,
+          sessionId,
+          chatId,
+          role: 'user',
+          sender: 'contact',
+          text: recordedUserText,
+          waMessageId,
+        }),
+        this.conversationService.getGeminiHistory(
+          sessionId,
+          chatId,
+          settings.contextLength,
+        ),
+        this.knowledgeBaseService.getActiveKnowledgeContext(sessionId),
+      ]);
 
       // CRM Lead creation, requirement extraction & dynamic Travel Package matching
       let crmContextBlock = '';
@@ -777,9 +778,10 @@ export class AiAutoReplyService {
         maxTokens: settings.maxTokens,
       });
 
-      // Configurable human-like reply delay
-      if (settings.replyDelaySeconds > 0) {
-        await new Promise(resolve => setTimeout(resolve, settings.replyDelaySeconds * 1000));
+      // Configurable human-like reply delay (default 0 for instant, capped at 2s max)
+      const configuredDelay = Math.max(0, Math.min(2, settings.replyDelaySeconds || 0));
+      if (configuredDelay > 0) {
+        await new Promise(resolve => setTimeout(resolve, configuredDelay * 1000));
       }
 
       // Check for direct chat/audio booking creation marker from AI or explicit customer package confirmation
@@ -1083,7 +1085,7 @@ export class AiAutoReplyService {
   }
 
   /**
-   * Sends text message to WhatsApp contact via OpenWA message port.
+   * Sends text message to WhatsApp contact via OpenWA message port with instant dispatch.
    */
   private async sendReply(sessionId: string, chatId: string, text: string): Promise<number> {
     const port = this.resolveMessagePort();
@@ -1100,7 +1102,7 @@ export class AiAutoReplyService {
     let lastErr: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await port.sendText(sessionId, { chatId, text });
+        await port.sendText(sessionId, { chatId, text, simulateTyping: false } as any);
         return attempt;
       } catch (err) {
         lastErr = err;
@@ -1108,6 +1110,24 @@ export class AiAutoReplyService {
       }
     }
     throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+  }
+
+  /**
+   * Sends instant typing presence to WhatsApp chat so user knows response is being generated.
+   */
+  private sendTypingState(sessionId: string, chatId: string): void {
+    try {
+      const sessionPort = this.moduleRef.get<typeof PLUGIN_SESSION_PORT, PluginSessionPort>(
+        PLUGIN_SESSION_PORT,
+        { strict: false },
+      );
+      const engine = sessionPort?.getEngine(sessionId);
+      if (engine && typeof engine.sendChatState === 'function') {
+        engine.sendChatState(chatId, 'typing').catch(() => {});
+      }
+    } catch {
+      // non-blocking best effort
+    }
   }
 
   /**

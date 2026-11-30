@@ -198,8 +198,8 @@ export class MessageSendService {
     );
 
     // Humanising "typing…" pause before the actual send (anti-automation signal). On by default;
-    // SIMULATE_TYPING=false disables it.
-    await this.simulateTypingIfEnabled(engine, finalDto.chatId, finalDto.text);
+    // SIMULATE_TYPING=false disables it. Skipped when simulateTyping === false.
+    await this.simulateTypingIfEnabled(engine, finalDto.chatId, finalDto.text, (finalDto as unknown as { simulateTyping?: boolean }).simulateTyping);
 
     // The session's default fills in only when the send left the preview open: a value in the
     // request, or a preview the caller supplied, is the caller's choice and always wins. Only a
@@ -1238,13 +1238,19 @@ export class MessageSendService {
    * fails or the engine has no presence concept. `SIMULATE_TYPING_MAX_MS` (default 5000) caps the pause.
    * Note: this covers single sends only; bulk sends use their own `delayBetweenMessages` throttle.
    */
-  private async simulateTypingIfEnabled(engine: IWhatsAppEngine, chatId: string, text: string): Promise<void> {
+  private async simulateTypingIfEnabled(
+    engine: IWhatsAppEngine,
+    chatId: string,
+    text: string,
+    dtoSimulateTyping?: boolean,
+  ): Promise<void> {
+    if (dtoSimulateTyping === false) return;
     const { simulateTyping, simulateTypingMaxMs } = resolveFeatureFlags(this.configService);
     if (!simulateTyping) return;
     try {
       await engine.sendChatState(chatId, 'typing');
-      const maxMs = simulateTypingMaxMs;
-      const planned = Math.min(maxMs, 500 + text.length * 45);
+      const maxMs = Math.min(simulateTypingMaxMs, 1500);
+      const planned = Math.min(maxMs, 300 + text.length * 15);
       const jittered = Math.round(planned * (0.85 + Math.random() * 0.3)); // ±15% so it isn't metronomic
       await new Promise(resolve => setTimeout(resolve, Math.min(maxMs, jittered)));
     } catch (error) {
