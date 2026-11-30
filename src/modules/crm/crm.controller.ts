@@ -14,6 +14,8 @@ import {
   ForbiddenException,
   UnauthorizedException,
   Optional,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
@@ -94,6 +96,7 @@ export class CrmController {
     @Optional()
     private readonly currencyExchangeService?: CurrencyExchangeService,
     @Optional()
+    @Inject(forwardRef(() => CrmGoogleSheetsService))
     private readonly googleSheetsService?: CrmGoogleSheetsService,
   ) {}
 

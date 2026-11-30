@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CrmBooking } from '../entities/crm-booking.entity';
@@ -28,6 +28,7 @@ export class CrmBookingsService {
     @Optional()
     private readonly eventsGateway?: EventsGateway,
     @Optional()
+    @Inject(forwardRef(() => CrmGoogleSheetsService))
     private readonly googleSheetsService?: CrmGoogleSheetsService,
   ) {}
 

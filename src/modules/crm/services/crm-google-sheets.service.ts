@@ -4,28 +4,44 @@ import { Repository } from 'typeorm';
 import { CrmContact } from '../entities/crm-contact.entity';
 import { CrmBooking } from '../entities/crm-booking.entity';
 import { WhatsAppCloudConfig } from '../entities/whatsapp-cloud-config.entity';
-import { WhatsAppCloudService } from './whatsapp-cloud.service';
 
 @Injectable()
 export class CrmGoogleSheetsService {
   private readonly logger = new Logger(CrmGoogleSheetsService.name);
 
   constructor(
-    @InjectRepository(CrmContact)
+    @InjectRepository(CrmContact, 'data')
     private readonly contactRepo: Repository<CrmContact>,
-    @InjectRepository(CrmBooking)
+    @InjectRepository(CrmBooking, 'data')
     private readonly bookingRepo: Repository<CrmBooking>,
-    @InjectRepository(WhatsAppCloudConfig)
+    @InjectRepository(WhatsAppCloudConfig, 'data')
     private readonly configRepo: Repository<WhatsAppCloudConfig>,
-    private readonly whatsappCloudService: WhatsAppCloudService,
   ) {}
+
+  private async getConfig(): Promise<WhatsAppCloudConfig> {
+    let cfg = await this.configRepo.findOne({ where: { isDefault: true } });
+    if (!cfg) {
+      cfg = await this.configRepo.findOne({ where: {}, order: { createdAt: 'ASC' } });
+    }
+    if (!cfg) {
+      cfg = await this.configRepo.save(
+        this.configRepo.create({
+          accountName: 'ONE TRAVELA – MAIN',
+          businessName: 'One Travela',
+          isDefault: true,
+          isEnabled: false,
+        }),
+      );
+    }
+    return cfg;
+  }
 
   /**
    * Test connection to the Google Apps Script Webhook URL.
    */
   async testConnection(targetUrl?: string): Promise<{ ok: boolean; status: string; message: string }> {
-    const cfg = await this.whatsappCloudService.getOrCreateConfig();
-    const url = targetUrl?.trim() || cfg.googleSheetWebhookUrl?.trim();
+    const cfg = await this.getConfig();
+    const url = targetUrl?.trim() || cfg?.googleSheetWebhookUrl?.trim();
 
     if (!url) {
       return {
@@ -86,8 +102,8 @@ export class CrmGoogleSheetsService {
    */
   async syncLead(lead: CrmContact): Promise<void> {
     try {
-      const cfg = await this.whatsappCloudService.getOrCreateConfig();
-      if (!cfg.googleSheetWebhookUrl || !cfg.googleSheetAutoSync) return;
+      const cfg = await this.getConfig();
+      if (!cfg || !cfg.googleSheetWebhookUrl || !cfg.googleSheetAutoSync) return;
 
       const payload = {
         action: 'lead',
@@ -112,8 +128,8 @@ export class CrmGoogleSheetsService {
    */
   async syncBooking(booking: CrmBooking): Promise<void> {
     try {
-      const cfg = await this.whatsappCloudService.getOrCreateConfig();
-      if (!cfg.googleSheetWebhookUrl || !cfg.googleSheetAutoSync) return;
+      const cfg = await this.getConfig();
+      if (!cfg || !cfg.googleSheetWebhookUrl || !cfg.googleSheetAutoSync) return;
 
       const payload = {
         action: 'booking',
@@ -137,8 +153,8 @@ export class CrmGoogleSheetsService {
    * Bulk export/sync all existing leads and bookings to Google Sheets.
    */
   async syncAllData(): Promise<{ ok: boolean; leadsCount: number; bookingsCount: number; message: string }> {
-    const cfg = await this.whatsappCloudService.getOrCreateConfig();
-    if (!cfg.googleSheetWebhookUrl) {
+    const cfg = await this.getConfig();
+    if (!cfg || !cfg.googleSheetWebhookUrl) {
       throw new Error('Google Sheet Webhook URL is not configured.');
     }
 
