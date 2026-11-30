@@ -260,7 +260,8 @@ function AppContent() {
             <Suspense fallback={loadingFallback}>
               <Routes>
                 <Route path="/" element={<Layout onLogout={handleLogout} userRole={role} />}>
-                  <Route index element={<Dashboard />} />
+                  <Route index element={<Navigate to="/crm" replace />} />
+                  <Route path="gateway-dashboard" element={<Dashboard />} />
                   <Route path="ai-overview" element={<AiOverview />} />
                   <Route path="ai-conversations" element={<AiConversations />} />
                   <Route path="ai-contacts" element={<AiContacts />} />
@@ -292,7 +293,7 @@ function AppContent() {
                   <Route path="message-tester" element={<MessageTester />} />
                   {role === 'admin' && !scoped && <Route path="infrastructure" element={<Infrastructure />} />}
                   {role === 'admin' && !scoped && <Route path="plugins" element={<Plugins />} />}
-                  <Route path="*" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<Navigate to="/crm" replace />} />
                 </Route>
               </Routes>
             </Suspense>

@@ -75,7 +75,7 @@ const allNavItems = [
   { to: '/crm/quotations', icon: FileText, key: 'crmQuotations' as const, label: 'Quotations', group: 'OPERATIONS', adminOnly: false },
 
   { to: '/crm/team', icon: UserCheck, key: 'crmTeam' as const, label: 'Team Members', group: 'MANAGEMENT', adminOnly: false },
-  { to: '/', icon: LayoutDashboard, key: 'dashboard' as const, label: 'Gateway Overview', group: 'MANAGEMENT', adminOnly: false },
+  { to: '/gateway-dashboard', icon: LayoutDashboard, key: 'dashboard' as const, label: 'Gateway Overview', group: 'MANAGEMENT', adminOnly: false },
 
   { to: '/ai-overview', icon: Sparkles, key: 'aiOverview' as const, label: 'AI & Automation', group: 'SYSTEM', adminOnly: false },
   { to: '/ai-conversations', icon: Bot, key: 'aiConversations' as const, label: 'AI Conversations', group: 'SYSTEM', adminOnly: false },
