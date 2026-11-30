@@ -103,6 +103,18 @@ export class WhatsAppCloudConfig {
   @Column({ type: dateColumnType(), nullable: true, transformer: DateTransformer })
   lastMessageAt?: Date | null;
 
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  googleSheetWebhookUrl?: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  googleSheetAutoSync!: boolean;
+
+  @Column({ type: dateColumnType(), nullable: true, transformer: DateTransformer })
+  googleSheetLastSyncAt?: Date | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  googleSheetLastStatus?: string | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 

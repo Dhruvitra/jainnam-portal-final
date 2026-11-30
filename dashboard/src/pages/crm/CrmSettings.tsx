@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Save, CheckCircle, PlugZap, Bot, RefreshCw, Globe } from 'lucide-react';
+import { Save, CheckCircle, PlugZap, Bot, RefreshCw, Globe, FileSpreadsheet, Copy, Check, HelpCircle, Sparkles } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { crmApi } from '../../services/api';
 import { PageHeader } from '../../components/PageHeader';
@@ -16,6 +16,8 @@ export function CrmSettings() {
   const [newToken, setNewToken] = useState('');
   const [fxForm, setFxForm] = useState<any>({});
   const [fxApiKey, setFxApiKey] = useState('');
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
 
   const { data: cfg } = useQuery({
     queryKey: ['whatsapp-cloud-config'],
@@ -91,6 +93,8 @@ export function CrmSettings() {
         autoLeadClassification: Boolean(form.autoLeadClassification),
         packageMatching: Boolean(form.packageMatching),
         followUpReminders: Boolean(form.followUpReminders),
+        googleSheetWebhookUrl: form.googleSheetWebhookUrl !== undefined ? form.googleSheetWebhookUrl : undefined,
+        googleSheetAutoSync: Boolean(form.googleSheetAutoSync),
         ...(newToken.trim() ? { accessToken: newToken.trim() } : {}),
       }),
     onSuccess: () => {
@@ -100,6 +104,39 @@ export function CrmSettings() {
     },
     onError: (e: any) => toast.error(e.message || 'Failed to save'),
   });
+
+  const testSheetMutation = useMutation({
+    mutationFn: () => crmApi.testGoogleSheets(form.googleSheetWebhookUrl),
+    onSuccess: res => {
+      queryClient.invalidateQueries({ queryKey: ['whatsapp-cloud-config'] });
+      if (res?.ok) toast.success(res.message || 'Google Sheet connected successfully!');
+      else toast.error(res?.message || 'Connection test failed');
+    },
+    onError: (e: any) => toast.error(e.message || 'Google Sheet test failed'),
+  });
+
+  const syncAllSheetMutation = useMutation({
+    mutationFn: () => crmApi.syncAllGoogleSheets(),
+    onSuccess: res => {
+      queryClient.invalidateQueries({ queryKey: ['whatsapp-cloud-config'] });
+      toast.success(res?.message || `Successfully synced ${res?.leadsCount} leads and ${res?.bookingsCount} bookings!`);
+    },
+    onError: (e: any) => toast.error(e.message || 'Bulk sync failed'),
+  });
+
+  const copyScriptToClipboard = async () => {
+    try {
+      const res = await crmApi.getGoogleSheetsScriptTemplate();
+      if (res?.script) {
+        await navigator.clipboard.writeText(res.script);
+        setCopiedScript(true);
+        toast.success('Google Apps Script code copied to clipboard!');
+        setTimeout(() => setCopiedScript(false), 3000);
+      }
+    } catch {
+      toast.error('Failed to copy script code');
+    }
+  };
 
   const testMutation = useMutation({
     mutationFn: () => crmApi.testWhatsAppCloudConnection(),
@@ -203,6 +240,187 @@ export function CrmSettings() {
         <div>
           <button className="btn btn-primary" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
             <Save size={15} /> Save Settings
+          </button>
+        </div>
+      </div>
+
+      {/* ==================== GOOGLE SHEETS LIVE SYNC ==================== */}
+      <div className="crm-card" style={{ borderLeft: '4px solid #10b981' }}>
+        <div className="crm-card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 8,
+                background: '#ecfdf5',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#059669',
+              }}
+            >
+              <FileSpreadsheet size={20} />
+            </div>
+            <div>
+              <h3 className="crm-card-title" style={{ margin: 0 }}>
+                Google Sheets Live Integration (ગૂગલ શીટ સિંક)
+              </h3>
+              <p className="text-muted" style={{ margin: 0, fontSize: '0.78rem' }}>
+                Auto-sync all incoming Leads and Bookings directly into your Google Spreadsheet
+              </p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span
+              className={`crm-badge ${
+                form.googleSheetWebhookUrl
+                  ? cfg?.googleSheetLastStatus === 'connected' || cfg?.googleSheetLastStatus === 'success'
+                    ? 'green'
+                    : 'blue'
+                  : 'amber'
+              }`}
+            >
+              {form.googleSheetWebhookUrl
+                ? cfg?.googleSheetLastStatus === 'connected' || cfg?.googleSheetLastStatus === 'success'
+                  ? 'Connected'
+                  : 'Configured'
+                : 'Not Configured'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setShowInstructions(!showInstructions)}
+              style={{ display: 'flex', alignItems: 'center', gap: 4 }}
+            >
+              <HelpCircle size={14} /> {showInstructions ? 'Hide Guide' : 'Setup Guide'}
+            </button>
+          </div>
+        </div>
+
+        {/* Step-by-Step Instructions Box */}
+        {showInstructions && (
+          <div
+            style={{
+              background: 'var(--bg-light, #FAF8F4)',
+              border: '1px solid var(--border-color, #E8E2D8)',
+              borderRadius: 10,
+              padding: '1rem',
+              margin: '0.75rem 0',
+              fontSize: '0.85rem',
+              lineHeight: 1.6,
+            }}
+          >
+            <h4
+              style={{
+                margin: '0 0 0.5rem 0',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                color: 'var(--brand-primary, #C89B3C)',
+              }}
+            >
+              <Sparkles size={16} /> 2 મિનિટમાં Google Sheet કનેક્ટ કરવાની રીત:
+            </h4>
+            <ol style={{ margin: 0, paddingLeft: '1.2rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <li>
+                એક નવી <strong>Google Sheet</strong> બનાવો (અથવા તમારી અસ્તિત્વમાં રહેલી શીટ ખોલો).
+              </li>
+              <li>
+                ઉપરના મેનૂમાંથી <strong>Extensions ➔ Apps Script</strong> પર ક્લિક કરો.
+              </li>
+              <li>
+                એડિટરમાં પહેલાથી રહેલો જૂનો કોડ ડિલીટ કરો અને નીચે આપેલા બટન પર ક્લિક કરીને{' '}
+                <strong>Copy Apps Script Code</strong> કરી પેસ્ટ કરો.
+              </li>
+              <li>
+                ઉપર જમણી બાજુ <strong>Deploy ➔ New deployment</strong> પર ક્લિક કરો.
+              </li>
+              <li>
+                Gear આઇકન પર ક્લિક કરી <strong>Web app</strong> સિલેક્ટ કરો.
+              </li>
+              <li>
+                <strong>Who has access:</strong> માં ખાસ <strong>"Anyone"</strong> સિલેક્ટ કરો.
+              </li>
+              <li>
+                <strong>Deploy</strong> પર ક્લિક કરીને મળેલી <strong>Web app URL</strong> કોપી કરી લો.
+              </li>
+              <li>
+                એ Webhook URL નીચેના બોક્સમાં પેસ્ટ કરી <strong>Save</strong> કરો અને <strong>Test Connection</strong> કરી લો!
+              </li>
+            </ol>
+            <div style={{ marginTop: '0.85rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={copyScriptToClipboard}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', background: '#ffffff' }}
+              >
+                {copiedScript ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                {copiedScript ? 'Copied to Clipboard!' : 'Copy Google Apps Script Code'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="crm-form-grid" style={{ marginTop: '0.75rem' }}>
+          <div style={{ gridColumn: 'span 2' }}>
+            <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span>Google Sheet Webhook URL (Apps Script Web App Exec URL)</span>
+              {cfg?.googleSheetLastSyncAt && (
+                <span className="text-muted" style={{ fontSize: '0.75rem' }}>
+                  Last Synced: {new Date(cfg.googleSheetLastSyncAt).toLocaleString()}
+                </span>
+              )}
+            </label>
+            <input
+              className="form-control"
+              placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              value={form.googleSheetWebhookUrl || ''}
+              onChange={e => setForm({ ...form, googleSheetWebhookUrl: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div style={{ marginTop: '0.75rem' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 500 }}>
+            <input
+              type="checkbox"
+              checked={Boolean(form.googleSheetAutoSync)}
+              onChange={e => setForm({ ...form, googleSheetAutoSync: e.target.checked })}
+            />
+            <span>Enable Real-time Auto-Sync (નવા લીડ્સ કે બુકિંગ્સ બનતા જ સીધા Google Sheet માં ઓટોમેટિક ઉમેરાશે)</span>
+          </label>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '1rem', alignItems: 'center' }}>
+          <button className="btn btn-primary" onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
+            <Save size={15} /> Save Google Sheet Settings
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => testSheetMutation.mutate()}
+            disabled={testSheetMutation.isPending || !form.googleSheetWebhookUrl}
+          >
+            <PlugZap size={15} /> {testSheetMutation.isPending ? 'Testing...' : 'Test Connection'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => syncAllSheetMutation.mutate()}
+            disabled={syncAllSheetMutation.isPending || !form.googleSheetWebhookUrl}
+            style={{
+              background: 'linear-gradient(135deg, rgba(200, 155, 60, 0.1) 0%, rgba(166, 123, 32, 0.15) 100%)',
+              borderColor: 'var(--brand-primary, #C89B3C)',
+              color: 'var(--brand-primary, #C89B3C)',
+              fontWeight: 600,
+            }}
+          >
+            <RefreshCw size={15} className={syncAllSheetMutation.isPending ? 'animate-spin' : ''} />
+            {syncAllSheetMutation.isPending ? 'Syncing All Data...' : '🔄 Sync All Data Now (બધો જૂનો ડેટા મોકલો)'}
           </button>
         </div>
       </div>

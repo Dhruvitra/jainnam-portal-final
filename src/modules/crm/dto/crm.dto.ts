@@ -1101,6 +1101,14 @@ export class UpdateWhatsAppCloudConfigDto {
   @IsOptional()
   @IsString()
   availablePackagesNote?: string;
+
+  @IsOptional()
+  @IsString()
+  googleSheetWebhookUrl?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  googleSheetAutoSync?: boolean;
 }
 
 export class CreateWhatsAppAccountDto extends UpdateWhatsAppCloudConfigDto {

@@ -2658,4 +2658,17 @@ export const crmApi = {
     const qStr = qs.toString();
     return request<{ items: any[]; total: number }>(`/crm/lead-forms/submissions${qStr ? `?${qStr}` : ''}`);
   },
+
+  // ==================== GOOGLE SHEETS ====================
+  testGoogleSheets: (url?: string) =>
+    request<{ ok: boolean; status: string; message: string }>('/crm/google-sheets/test', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
+  syncAllGoogleSheets: () =>
+    request<{ ok: boolean; leadsCount: number; bookingsCount: number; message: string }>('/crm/google-sheets/sync-all', {
+      method: 'POST',
+    }),
+  getGoogleSheetsScriptTemplate: () =>
+    request<{ script: string }>('/crm/google-sheets/script-template'),
 };

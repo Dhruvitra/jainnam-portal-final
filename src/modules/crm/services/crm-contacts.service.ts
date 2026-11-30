@@ -9,6 +9,7 @@ import { CreateCrmContactDto, UpdateCrmContactDto, LEAD_STATUSES } from '../dto/
 import { EventsGateway } from '../../events/events.gateway';
 import { normalizePhoneAndDetectCountry } from './phone-country.util';
 import { LidMappingStoreService } from '../../../engine/identity/lid-mapping-store.service';
+import { CrmGoogleSheetsService } from './crm-google-sheets.service';
 
 export interface ContactListFilters {
   leadStatus?: string;
@@ -42,6 +43,14 @@ export class CrmContactsService {
   private getLidStore(): LidMappingStoreService | undefined {
     try {
       return this.moduleRef?.get(LidMappingStoreService, { strict: false });
+    } catch {
+      return undefined;
+    }
+  }
+
+  private getGoogleSheetsService(): CrmGoogleSheetsService | undefined {
+    try {
+      return this.moduleRef?.get(CrmGoogleSheetsService, { strict: false });
     } catch {
       return undefined;
     }
@@ -293,6 +302,7 @@ export class CrmContactsService {
     );
     await this.logActivity(contact.id, 'created', `Contact "${contact.name}" created in CRM`);
     this.eventsGateway?.emitCrmUpdate('crm:contact_updated', { contact, action: 'created' });
+    this.getGoogleSheetsService()?.syncLead(contact).catch(() => {});
     return contact;
   }
 
@@ -335,6 +345,7 @@ export class CrmContactsService {
     }
 
     this.eventsGateway?.emitCrmUpdate('crm:contact_updated', { contact: saved, action: 'updated' });
+    this.getGoogleSheetsService()?.syncLead(saved).catch(() => {});
     return saved;
   }
 
@@ -470,6 +481,7 @@ export class CrmContactsService {
         oldStatus !== saved.leadStatus ? saved.leadStatus : undefined,
       );
       this.eventsGateway?.emitCrmUpdate('crm:contact_updated', { contact: saved, action: 'updated' });
+      this.getGoogleSheetsService()?.syncLead(saved).catch(() => {});
     }
     return saved;
   }

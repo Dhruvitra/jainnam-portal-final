@@ -32,6 +32,7 @@ import { WhatsAppCloudService } from './services/whatsapp-cloud.service';
 import { CrmBookingFormsService } from './services/crm-booking-forms.service';
 import { CurrencyExchangeService } from './services/currency-exchange.service';
 import { LeadFormsService } from './services/lead-forms.service';
+import { CrmGoogleSheetsService } from './services/crm-google-sheets.service';
 import { CrmController } from './crm.controller';
 
 @Module({
@@ -74,6 +75,7 @@ import { CrmController } from './crm.controller';
     CrmBookingFormsService,
     CurrencyExchangeService,
     LeadFormsService,
+    CrmGoogleSheetsService,
   ],
   exports: [
     CrmContactsService,
@@ -87,6 +89,7 @@ import { CrmController } from './crm.controller';
     CrmBookingFormsService,
     CurrencyExchangeService,
     LeadFormsService,
+    CrmGoogleSheetsService,
   ],
 })
 export class CrmModule {}

@@ -9,6 +9,7 @@ import { WhatsAppCloudConfig } from '../entities/whatsapp-cloud-config.entity';
 import { CrmContactsService } from './crm-contacts.service';
 import { CreateBookingDto, RecordPaymentDto, UpdateBookingDto } from '../dto/crm.dto';
 import { EventsGateway } from '../../events/events.gateway';
+import { CrmGoogleSheetsService } from './crm-google-sheets.service';
 
 @Injectable()
 export class CrmBookingsService {
@@ -26,6 +27,8 @@ export class CrmBookingsService {
     private readonly contactsService: CrmContactsService,
     @Optional()
     private readonly eventsGateway?: EventsGateway,
+    @Optional()
+    private readonly googleSheetsService?: CrmGoogleSheetsService,
   ) {}
 
   async list(filters: {
@@ -142,6 +145,7 @@ export class CrmBookingsService {
       booking.id,
     );
     this.eventsGateway?.emitCrmUpdate('crm:booking_updated', { booking, action: 'created' });
+    this.googleSheetsService?.syncBooking(booking).catch(() => {});
     return booking;
   }
 
@@ -166,6 +170,7 @@ export class CrmBookingsService {
     }
 
     this.eventsGateway?.emitCrmUpdate('crm:booking_updated', { booking: saved, action: 'updated' });
+    this.googleSheetsService?.syncBooking(saved).catch(() => {});
     return saved;
   }
 
