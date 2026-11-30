@@ -17,7 +17,7 @@ export class AiSettings {
   @Column({ type: 'varchar', nullable: true })
   geminiApiKey?: string | null;
 
-  @Column({ type: 'varchar', default: 'gemini-1.5-flash' })
+  @Column({ type: 'varchar', default: 'gemini-2.0-flash' })
   model!: string;
 
   @Column({ type: 'varchar', default: 'friendly' })

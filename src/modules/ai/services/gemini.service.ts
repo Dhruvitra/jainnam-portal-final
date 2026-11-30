@@ -28,6 +28,68 @@ export interface GeminiResponse {
 @Injectable()
 export class GeminiService {
   private readonly logger = createLogger('GeminiService');
+  private availableModelsCache = new Map<string, { models: string[]; expiresAt: number }>();
+
+  /**
+   * Discovers which models supporting generateContent are active for this API key.
+   * Caches results for 10 minutes to prevent repeat network lookups.
+   */
+  private async getSupportedModels(apiKey: string): Promise<string[]> {
+    const cached = this.availableModelsCache.get(apiKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.models;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        {
+          headers: {
+            'x-goog-api-key': apiKey,
+          },
+          signal: controller.signal,
+        },
+      );
+      clearTimeout(timeout);
+
+      if (res.ok) {
+        const json = (await res.json()) as {
+          models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+        };
+        if (Array.isArray(json.models)) {
+          const valid = json.models
+            .filter(
+              m =>
+                Array.isArray(m.supportedGenerationMethods) &&
+                m.supportedGenerationMethods.includes('generateContent'),
+            )
+            .map(m => (m.name || '').replace(/^models\//, '').trim())
+            .filter(Boolean);
+
+          if (valid.length > 0) {
+            // Sort so high-speed flash models come first
+            const sorted = valid.sort((a, b) => {
+              const aFlash = a.includes('flash') ? 0 : 1;
+              const bFlash = b.includes('flash') ? 0 : 1;
+              return aFlash - bFlash;
+            });
+            this.availableModelsCache.set(apiKey, {
+              models: sorted,
+              expiresAt: Date.now() + 10 * 60 * 1000,
+            });
+            return sorted;
+          }
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+
+    // Default safe fallback models
+    return ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-1.5-pro'];
+  }
 
   /**
    * Generates a context-aware response using Google Gemini API.
@@ -41,21 +103,30 @@ export class GeminiService {
       throw new Error('Gemini API key is not configured');
     }
 
-    const requestedModel = options.model?.trim();
-    // Normalize deprecated or invalid model names to official high-speed Google models
+    const rawRequested = (options.model || '').replace(/^models\//, '').trim();
+    // Normalize deprecated, legacy, or invalid model names
     const primaryModel =
-      !requestedModel ||
-      requestedModel === 'gemini-flash-lite-latest' ||
-      requestedModel === 'gemini-3.5-flash-lite'
-        ? 'gemini-1.5-flash'
-        : requestedModel;
+      !rawRequested ||
+      rawRequested === 'gemini-flash-lite-latest' ||
+      rawRequested === 'gemini-3.5-flash-lite' ||
+      rawRequested === 'gemini-1.5-flash-8b'
+        ? 'gemini-2.0-flash'
+        : rawRequested;
 
+    const dynamicModels = await this.getSupportedModels(apiKey);
     const candidateModels = Array.from(
-      new Set([primaryModel, 'gemini-1.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-8b']),
-    );
-    const temperature = typeof options.temperature === 'number' ? Math.max(0, Math.min(2, options.temperature)) : 0.7;
-    const maxOutputTokens = typeof options.maxTokens === 'number' ? Math.max(50, Math.min(4096, options.maxTokens)) : 500;
-    const timeoutMs = options.timeoutMs || 12_000;
+      new Set([primaryModel, ...dynamicModels, 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro']),
+    ).filter(m => m !== 'gemini-1.5-flash-8b');
+
+    const temperature =
+      typeof options.temperature === 'number'
+        ? Math.max(0, Math.min(2, options.temperature))
+        : 0.7;
+    const maxOutputTokens =
+      typeof options.maxTokens === 'number'
+        ? Math.max(50, Math.min(4096, options.maxTokens))
+        : 500;
+    const timeoutMs = options.timeoutMs || 10_000;
 
     // Build multi-turn contents
     const contents: Array<{
@@ -74,9 +145,9 @@ export class GeminiService {
     }
 
     // Add current message (with optional inline audio data)
-    const currentParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-      { text: options.message },
-    ];
+    const currentParts: Array<{
+      text: string;
+    } | { inlineData: { mimeType: string; data: string } }> = [{ text: options.message }];
     if (options.audioData?.base64) {
       currentParts.push({
         inlineData: {
@@ -106,14 +177,11 @@ export class GeminiService {
     }
 
     let lastError: Error | null = null;
+    const apiVersions = ['v1beta', 'v1'];
 
     for (const model of candidateModels) {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      let attempts = 0;
-      const maxAttempts = model === primaryModel ? 2 : 1;
-
-      while (attempts < maxAttempts) {
-        attempts++;
+      for (const apiVersion of apiVersions) {
+        const endpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -122,6 +190,7 @@ export class GeminiService {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
             },
             body: JSON.stringify(requestBody),
             signal: controller.signal,
@@ -133,35 +202,27 @@ export class GeminiService {
             const errText = await response.text().catch(() => '');
             const status = response.status;
 
-            // Retry on 429 or 5xx if more attempts remain for this model
-            if ((status === 429 || status >= 500) && attempts < maxAttempts) {
-              const backoffMs = Math.pow(2, attempts) * 1000;
-              this.logger.warn(`Gemini API returned status ${status} for ${model}, retrying in ${backoffMs}ms...`, {
-                attempt: attempts,
-                status,
-                model,
-              });
-              await new Promise(resolve => setTimeout(resolve, backoffMs));
-              continue;
-            }
-
             if (status === 401) {
               this.logger.error(
                 `Gemini API key authentication failed (401 UNAUTHENTICATED). Please verify that GEMINI_API_KEY is a valid Google AI Studio key (starts with 'AIzaSy...') and has no enclosing quotes.`,
                 { model, errPreview: errText.slice(0, 200) },
               );
-              throw new Error(`Gemini API key is invalid or unauthenticated (401). Verify your key from https://aistudio.google.com/apikey: ${errText.slice(0, 200)}`);
+              throw new Error(
+                `Gemini API key is invalid or unauthenticated (401). Verify your key from https://aistudio.google.com/apikey: ${errText.slice(0, 200)}`,
+              );
             }
 
-            const modelErr = new Error(`Gemini API error [${status}]: ${errText.slice(0, 300)}`);
-            // On quota/rate-limit/unavailable/not-found, fall through to next fallback model
-            if (status === 429 || status === 404 || status >= 500) {
+            const modelErr = new Error(
+              `Gemini API error [${status}] on ${apiVersion}/${model}: ${errText.slice(0, 300)}`,
+            );
+
+            // If 404, move quickly to next version or next model without delay
+            if (status === 404 || status === 429 || status >= 500) {
               lastError = modelErr;
-              this.logger.warn(`Model ${model} failed with status ${status}, trying fallback model if available`, {
-                model,
-                status,
-              });
-              break;
+              this.logger.warn(
+                `Model ${model} returned ${status} on ${apiVersion}, trying next candidate...`,
+              );
+              continue;
             }
 
             throw modelErr;
@@ -193,23 +254,20 @@ export class GeminiService {
           return {
             text,
             tokensUsed,
-            model,
+            model: `${apiVersion}/${model}`,
             latencyMs,
           };
         } catch (err: unknown) {
           clearTimeout(timeoutId);
           lastError = err instanceof Error ? err : new Error(String(err));
-
-          if (attempts >= maxAttempts) {
-            break;
+          // If it was an authentication error, don't loop endlessly over other models
+          if (lastError.message.includes('401')) {
+            throw lastError;
           }
-
-          const backoffMs = Math.pow(2, attempts) * 1000;
-          await new Promise(resolve => setTimeout(resolve, backoffMs));
         }
       }
     }
 
-    throw lastError || new Error('Failed to generate response from Gemini AI');
+    throw lastError || new Error('Failed to generate response from Gemini AI across all models');
   }
 }
