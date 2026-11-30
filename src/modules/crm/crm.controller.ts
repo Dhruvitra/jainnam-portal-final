@@ -13,6 +13,7 @@ import {
   HttpStatus,
   ForbiddenException,
   UnauthorizedException,
+  NotFoundException,
   Optional,
   Inject,
   forwardRef,
@@ -30,6 +31,7 @@ import {
   formatSessionSetCookie,
   isSecureCookieRequest,
 } from '../auth/browser-session.util';
+import { checkPublicRateLimit } from '../../common/security/public-rate-limiter';
 import { EngineFactory } from '../../engine/engine.factory';
 import { CrmContactsService } from './services/crm-contacts.service';
 import { TravelPackagesService } from './services/travel-packages.service';
@@ -42,6 +44,7 @@ import { WhatsAppCloudService } from './services/whatsapp-cloud.service';
 import { CrmBookingFormsService } from './services/crm-booking-forms.service';
 import { CurrencyExchangeService } from './services/currency-exchange.service';
 import { CrmGoogleSheetsService } from './services/crm-google-sheets.service';
+import { SqliteBackupService } from '../../database/sqlite-backup.service';
 import { LeadFormsService } from './services/lead-forms.service';
 import type { CreateLeadFormDto, PublicSubmitDto } from './services/lead-forms.service';
 import { CrmNotification } from './entities/crm-notification.entity';
@@ -98,6 +101,8 @@ export class CrmController {
     @Optional()
     @Inject(forwardRef(() => CrmGoogleSheetsService))
     private readonly googleSheetsService?: CrmGoogleSheetsService,
+    @Optional()
+    private readonly sqliteBackupService?: SqliteBackupService,
   ) {}
 
   // ==================== DASHBOARD & ANALYTICS ====================
@@ -164,6 +169,7 @@ export class CrmController {
   @Get('contacts')
   @RequireRole(ApiKeyRole.VIEWER)
   async listContacts(
+    @CurrentApiKey() apiKey: ApiKey | undefined,
     @Query('leadStatus') leadStatus?: string,
     @Query('search') search?: string,
     @Query('destination') destination?: string,
@@ -176,11 +182,19 @@ export class CrmController {
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
+    let effectiveAgentId = assignedAgentId;
+    if (apiKey && apiKey.role !== ApiKeyRole.ADMIN) {
+      const member = await this.teamService.findByApiKeyId(apiKey.id);
+      if (member && member.role === 'sales_agent') {
+        // Enforce strict agent scoping: sales agent can ONLY view their own assigned leads
+        effectiveAgentId = member.id;
+      }
+    }
     return this.contactsService.list({
       leadStatus,
       search,
       destination,
-      assignedAgentId,
+      assignedAgentId: effectiveAgentId,
       originAccountId,
       sessionId,
       travelDate,
@@ -192,7 +206,7 @@ export class CrmController {
   }
 
   @Get('contacts/export/csv')
-  @RequireRole(ApiKeyRole.VIEWER)
+  @RequireRole(ApiKeyRole.ADMIN)
   async exportContactsCsv(@Query('leadStatus') leadStatus?: string, @Res() res?: Response) {
     const csv = await this.contactsService.exportCsv({ leadStatus });
     res?.setHeader('Content-Type', 'text/csv');
@@ -201,33 +215,56 @@ export class CrmController {
   }
 
   @Post('contacts/import')
-  @RequireRole(ApiKeyRole.OPERATOR)
+  @RequireRole(ApiKeyRole.ADMIN)
   async importContacts(@Body('contacts') contacts: Array<Partial<CreateCrmContactDto>>) {
     return this.contactsService.importContacts(contacts || []);
   }
 
   @Get('contacts/:id')
   @RequireRole(ApiKeyRole.VIEWER)
-  async getContact(@Param('id') id: string) {
+  async getContact(@Param('id') id: string, @CurrentApiKey() apiKey: ApiKey | undefined) {
     const contact = await this.contactsService.findById(id);
+    if (!contact) return null;
+    if (apiKey && apiKey.role !== ApiKeyRole.ADMIN) {
+      const member = await this.teamService.findByApiKeyId(apiKey.id);
+      if (member && member.role === 'sales_agent' && contact.assignedAgentId && contact.assignedAgentId !== member.id) {
+        throw new ForbiddenException('You do not have permission to view contacts assigned to another agent');
+      }
+    }
     const activities = await this.contactsService.getActivities(id);
     return { contact, activities };
   }
 
   @Post('contacts')
   @RequireRole(ApiKeyRole.OPERATOR)
-  async createContact(@Body() dto: CreateCrmContactDto) {
+  async createContact(@Body() dto: CreateCrmContactDto, @CurrentApiKey() apiKey: ApiKey | undefined) {
+    // If created by a sales agent, automatically assign to themselves if not specified
+    if (apiKey && apiKey.role !== ApiKeyRole.ADMIN) {
+      const member = await this.teamService.findByApiKeyId(apiKey.id);
+      if (member && member.role === 'sales_agent' && !dto.assignedAgentId) {
+        dto.assignedAgentId = member.id;
+      }
+    }
     return this.contactsService.create(dto);
   }
 
   @Put('contacts/:id')
   @RequireRole(ApiKeyRole.OPERATOR)
-  async updateContact(@Param('id') id: string, @Body() dto: UpdateCrmContactDto) {
+  async updateContact(@Param('id') id: string, @Body() dto: UpdateCrmContactDto, @CurrentApiKey() apiKey: ApiKey | undefined) {
+    if (apiKey && apiKey.role !== ApiKeyRole.ADMIN) {
+      const member = await this.teamService.findByApiKeyId(apiKey.id);
+      if (member && member.role === 'sales_agent') {
+        const contact = await this.contactsService.findById(id);
+        if (contact && contact.assignedAgentId && contact.assignedAgentId !== member.id) {
+          throw new ForbiddenException('You do not have permission to edit contacts assigned to another agent');
+        }
+      }
+    }
     return this.contactsService.update(id, dto);
   }
 
   @Delete('contacts/:id')
-  @RequireRole(ApiKeyRole.OPERATOR)
+  @RequireRole(ApiKeyRole.ADMIN)
   async deleteContact(@Param('id') id: string) {
     await this.contactsService.softDelete(id);
     return { success: true };
@@ -398,6 +435,7 @@ export class CrmController {
   @Get('bookings')
   @RequireRole(ApiKeyRole.VIEWER)
   async listBookings(
+    @CurrentApiKey() apiKey: ApiKey | undefined,
     @Query('bookingStatus') bookingStatus?: string,
     @Query('paymentStatus') paymentStatus?: string,
     @Query('contactId') contactId?: string,
@@ -407,10 +445,18 @@ export class CrmController {
     @Query('take') take?: string,
     @Query('skip') skip?: string,
   ) {
+    let assignedAgentId: string | undefined;
+    if (apiKey && apiKey.role !== ApiKeyRole.ADMIN) {
+      const member = await this.teamService.findByApiKeyId(apiKey.id);
+      if (member && member.role === 'sales_agent') {
+        assignedAgentId = member.id;
+      }
+    }
     return this.bookingsService.list({
       bookingStatus,
       paymentStatus,
       contactId,
+      assignedAgentId,
       whatsappAccountId: accountId,
       sessionId,
       search,
@@ -421,8 +467,21 @@ export class CrmController {
 
   @Get('bookings/:id')
   @RequireRole(ApiKeyRole.VIEWER)
-  async getBooking(@Param('id') id: string) {
-    return this.bookingsService.findById(id);
+  async getBooking(@Param('id') id: string, @CurrentApiKey() apiKey: ApiKey | undefined) {
+    const result = await this.bookingsService.findById(id);
+    if (!result || !result.booking) throw new NotFoundException('Booking not found');
+    if (apiKey && apiKey.role !== ApiKeyRole.ADMIN) {
+      const member = await this.teamService.findByApiKeyId(apiKey.id);
+      if (
+        member &&
+        member.role === 'sales_agent' &&
+        result.booking.assignedAgentId &&
+        result.booking.assignedAgentId !== member.id
+      ) {
+        throw new ForbiddenException('You do not have permission to view bookings assigned to another agent');
+      }
+    }
+    return result;
   }
 
   @Post('bookings')
@@ -457,7 +516,23 @@ export class CrmController {
     if (!this.browserSessionService) {
       throw new UnauthorizedException('Session service unavailable');
     }
-    const { apiKey, member } = await this.teamService.loginWithEmailPassword(dto.email, dto.password);
+    const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || '127.0.0.1';
+    checkPublicRateLimit(`login:${clientIp}`, 10, 60 * 1000);
+    const loginRes = await this.teamService.loginWithEmailPassword(dto.email, dto.password, dto.mfaCode, clientIp);
+
+    if (loginRes.mfaRequired) {
+      return {
+        mfaRequired: true,
+        memberId: loginRes.memberId,
+        message: 'Two-Factor Authentication code required',
+      };
+    }
+
+    const { apiKey, member } = loginRes;
+    if (!apiKey) {
+      throw new UnauthorizedException('Unable to establish session key');
+    }
+
     const priorToken = extractBrowserSessionCookie(req.headers?.cookie);
     if (priorToken) {
       await this.browserSessionService.revokeByToken(priorToken);
@@ -476,6 +551,44 @@ export class CrmController {
       apiKeyId: apiKey.id,
       member,
     };
+  }
+
+  @Get('team/me/mfa/setup')
+  @RequireRole(ApiKeyRole.VIEWER)
+  @ApiOperation({ summary: 'Generate TOTP secret and QR URI for Two-Factor Authentication' })
+  async setupMyMfa(@CurrentApiKey() apiKey: ApiKey | undefined) {
+    if (!apiKey) throw new UnauthorizedException('Session is required');
+    const member = await this.teamService.findByApiKeyId(apiKey.id);
+    if (!member) throw new NotFoundException('Team member not found');
+    return this.teamService.setupMfa(member.id);
+  }
+
+  @Post('team/me/mfa/enable')
+  @RequireRole(ApiKeyRole.VIEWER)
+  @ApiOperation({ summary: 'Verify and enable Two-Factor Authentication' })
+  async enableMyMfa(
+    @CurrentApiKey() apiKey: ApiKey | undefined,
+    @Body('secret') secret: string,
+    @Body('code') code: string,
+  ) {
+    if (!apiKey) throw new UnauthorizedException('Session is required');
+    const member = await this.teamService.findByApiKeyId(apiKey.id);
+    if (!member) throw new NotFoundException('Team member not found');
+    return this.teamService.verifyAndEnableMfa(member.id, secret, code);
+  }
+
+  @Post('team/me/mfa/disable')
+  @RequireRole(ApiKeyRole.VIEWER)
+  @ApiOperation({ summary: 'Disable Two-Factor Authentication' })
+  async disableMyMfa(
+    @CurrentApiKey() apiKey: ApiKey | undefined,
+    @Body('currentPassword') currentPassword: string,
+    @Body('code') code: string,
+  ) {
+    if (!apiKey) throw new UnauthorizedException('Session is required');
+    const member = await this.teamService.findByApiKeyId(apiKey.id);
+    if (!member) throw new NotFoundException('Team member not found');
+    return this.teamService.disableMfa(member.id, currentPassword, code);
   }
 
   @Get('team/me')
@@ -523,6 +636,13 @@ export class CrmController {
   async deleteTeamMember(@Param('id') id: string) {
     await this.teamService.delete(id);
     return { success: true };
+  }
+
+  @Post('admin/backups/create')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @ApiOperation({ summary: 'Super Admin: Trigger an on-demand encrypted snapshot backup of the SQLite database' })
+  async createDatabaseBackup() {
+    return this.sqliteBackupService?.createBackupSafe() ?? { success: false, message: 'Backup service unavailable' };
   }
 
   // ==================== WHATSAPP ACCOUNTS (MULTI-ACCOUNT) ====================
@@ -725,7 +845,16 @@ export class CrmController {
   @Post('public/booking-form/:token/submit')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Public endpoint to submit customer booking form and create CRM booking' })
-  async submitPublicBookingForm(@Param('token') token: string, @Body() dto: SubmitBookingFormDto) {
+  async submitPublicBookingForm(
+    @Param('token') token: string,
+    @Body() dto: SubmitBookingFormDto,
+    @Req() req: Request,
+  ) {
+    const ipAddress =
+      (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+      (req as any).ip ||
+      '127.0.0.1';
+    checkPublicRateLimit(`booking-form:${ipAddress}`, 15, 60 * 1000);
     return this.bookingFormsService.submitPublicForm(token, dto);
   }
 
@@ -737,7 +866,8 @@ export class CrmController {
     const ipAddress =
       (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
       (req as any).ip ||
-      undefined;
+      '127.0.0.1';
+    checkPublicRateLimit(`enquiry:${ipAddress}`, 15, 60 * 1000);
     return this.bookingFormsService.submitWebsiteEnquiry(dto, { ipAddress });
   }
 
@@ -930,7 +1060,8 @@ export class CrmController {
     const ipAddress =
       (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
       req.socket?.remoteAddress ||
-      undefined;
+      '127.0.0.1';
+    checkPublicRateLimit(`lead-form:${ipAddress}`, 15, 60 * 1000);
     const leadSource = this.inferLeadSourceFromRequest(req, dto);
     return this.leadFormsService.submitPublicForm(slug, dto, { ipAddress, leadSource });
   }

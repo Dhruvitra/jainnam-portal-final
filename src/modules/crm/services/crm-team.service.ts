@@ -8,6 +8,7 @@ import { CrmBooking } from '../entities/crm-booking.entity';
 import { CreateTeamMemberDto, UpdateMyProfileDto, UpdateTeamMemberDto } from '../dto/crm.dto';
 import { AuthService } from '../../auth/auth.service';
 import { ApiKey, ApiKeyRole } from '../../auth/entities/api-key.entity';
+import { generateTotpSecret, verifyTotpCode, getTotpUri } from '../utils/totp.util';
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<CrmRole, string[]> = {
   super_admin: ['*'],
@@ -38,27 +39,55 @@ export class CrmTeamService {
     private readonly authService?: AuthService,
   ) {}
 
+  private readonly HASH_PREFIX = '$scrypt$v=2$';
+
   private hashPassword(password: string): string {
     const salt = crypto.randomBytes(16).toString('hex');
-    const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-    return `${salt}:${derived}`;
+    // Hardened enterprise scrypt parameters (N=32768, r=8, p=1, maxmem=64MB)
+    const derived = crypto.scryptSync(password, salt, 64, {
+      N: 32768,
+      r: 8,
+      p: 1,
+      maxmem: 64 * 1024 * 1024,
+    }).toString('hex');
+    return `${this.HASH_PREFIX}${salt}:${derived}`;
   }
 
   private verifyPassword(password: string, storedHash?: string | null): boolean {
-    if (!storedHash || !storedHash.includes(':')) return false;
-    const [salt, keyHex] = storedHash.split(':');
-    if (!salt || !keyHex) return false;
-    const keyBuf = Buffer.from(keyHex, 'hex');
-    const derived = crypto.scryptSync(password, salt, 64);
-    if (keyBuf.length !== derived.length) return false;
-    return crypto.timingSafeEqual(keyBuf, derived);
+    if (!storedHash) return false;
+    // Check if upgraded hash ($scrypt$v=2$salt:derived)
+    if (storedHash.startsWith(this.HASH_PREFIX)) {
+      const rest = storedHash.slice(this.HASH_PREFIX.length);
+      const [salt, keyHex] = rest.split(':');
+      if (!salt || !keyHex) return false;
+      const keyBuf = Buffer.from(keyHex, 'hex');
+      const derived = crypto.scryptSync(password, salt, 64, {
+        N: 32768,
+        r: 8,
+        p: 1,
+        maxmem: 64 * 1024 * 1024,
+      });
+      if (keyBuf.length !== derived.length) return false;
+      return crypto.timingSafeEqual(keyBuf, derived);
+    }
+    // Backward compatibility for legacy salt:derived hash
+    if (storedHash.includes(':')) {
+      const [salt, keyHex] = storedHash.split(':');
+      if (!salt || !keyHex) return false;
+      const keyBuf = Buffer.from(keyHex, 'hex');
+      const derived = crypto.scryptSync(password, salt, 64);
+      if (keyBuf.length !== derived.length) return false;
+      return crypto.timingSafeEqual(keyBuf, derived);
+    }
+    return false;
   }
 
-  private sanitize<T extends Partial<CrmTeamMember>>(member: T): Omit<T, 'passwordHash'> & { hasPassword: boolean } {
-    const { passwordHash, ...rest } = member;
+  private sanitize<T extends Partial<CrmTeamMember>>(member: T): Omit<T, 'passwordHash' | 'totpSecret'> & { hasPassword: boolean; isMfaEnabled: boolean } {
+    const { passwordHash, totpSecret, ...rest } = member;
     return {
       ...rest,
       hasPassword: Boolean(passwordHash),
+      isMfaEnabled: Boolean(member.isMfaEnabled),
     };
   }
 
@@ -170,7 +199,14 @@ export class CrmTeamService {
   async loginWithEmailPassword(
     email: string,
     password: string,
-  ): Promise<{ apiKey: ApiKey; member: Omit<CrmTeamMember, 'passwordHash'> & { hasPassword: boolean } }> {
+    mfaCode?: string,
+    clientIp?: string,
+  ): Promise<{
+    apiKey?: ApiKey;
+    member?: Omit<CrmTeamMember, 'passwordHash' | 'totpSecret'> & { hasPassword: boolean; isMfaEnabled: boolean };
+    mfaRequired?: boolean;
+    memberId?: string;
+  }> {
     const cleanEmail = (email || '').toLowerCase().trim();
     const cleanPassword = (password || '').trim();
     if (!cleanEmail || !cleanPassword) {
@@ -180,9 +216,59 @@ export class CrmTeamService {
     if (!member || !member.isActive) {
       throw new UnauthorizedException('Invalid email or password');
     }
+
+    // Check account lockout
+    if (member.lockedUntil && new Date(member.lockedUntil) > new Date()) {
+      const remainingMinutes = Math.ceil((new Date(member.lockedUntil).getTime() - Date.now()) / (60 * 1000));
+      throw new UnauthorizedException(
+        `Account is temporarily locked due to multiple failed login attempts. Please try again after ${remainingMinutes} minute(s).`,
+      );
+    }
+
+    // Verify password
     if (!this.verifyPassword(cleanPassword, member.passwordHash)) {
+      member.failedLoginAttempts = (member.failedLoginAttempts || 0) + 1;
+      if (member.failedLoginAttempts >= 5) {
+        member.lockedUntil = new Date(Date.now() + 15 * 60 * 1000); // 15 min lockout
+      }
+      await this.teamRepo.save(member);
       throw new UnauthorizedException('Invalid email or password');
     }
+
+    // MFA Verification if enabled
+    if (member.isMfaEnabled && member.totpSecret) {
+      if (!mfaCode || !mfaCode.trim()) {
+        return {
+          mfaRequired: true,
+          memberId: member.id,
+        };
+      }
+
+      const isValidMfa = verifyTotpCode(mfaCode.trim(), member.totpSecret);
+      if (!isValidMfa) {
+        member.failedLoginAttempts = (member.failedLoginAttempts || 0) + 1;
+        if (member.failedLoginAttempts >= 5) {
+          member.lockedUntil = new Date(Date.now() + 15 * 60 * 1000);
+        }
+        await this.teamRepo.save(member);
+        throw new UnauthorizedException('Invalid two-factor authentication code');
+      }
+    }
+
+    // Successful authentication: reset failed attempts & lockout
+    member.failedLoginAttempts = 0;
+    member.lockedUntil = null;
+    member.lastLoginAt = new Date();
+    if (clientIp) {
+      member.lastLoginIp = clientIp;
+    }
+
+    // Auto-upgrade password hash to modern hardened parameters if in legacy format
+    if (member.passwordHash && !member.passwordHash.startsWith(this.HASH_PREFIX)) {
+      member.passwordHash = this.hashPassword(cleanPassword);
+    }
+    await this.teamRepo.save(member);
+
     if (!this.authService) {
       throw new BadRequestException('AuthService is unavailable');
     }
@@ -202,6 +288,46 @@ export class CrmTeamService {
     }
 
     return { apiKey, member: this.sanitize(member) };
+  }
+
+  async setupMfa(memberId: string): Promise<{ secret: string; uri: string }> {
+    const member = await this.teamRepo.findOne({ where: { id: memberId } });
+    if (!member) throw new NotFoundException('Team member not found');
+    const secret = generateTotpSecret();
+    const uri = getTotpUri(secret, member.email);
+    return { secret, uri };
+  }
+
+  async verifyAndEnableMfa(memberId: string, secret: string, code: string): Promise<{ success: boolean; message: string }> {
+    const member = await this.teamRepo.findOne({ where: { id: memberId } });
+    if (!member) throw new NotFoundException('Team member not found');
+    const isValid = verifyTotpCode(code, secret);
+    if (!isValid) {
+      throw new BadRequestException('Invalid verification code. Please check your authenticator app and try again.');
+    }
+    member.totpSecret = secret;
+    member.isMfaEnabled = true;
+    await this.teamRepo.save(member);
+    return { success: true, message: 'Two-Factor Authentication (MFA) enabled successfully' };
+  }
+
+  async disableMfa(memberId: string, currentPassword: string, code: string): Promise<{ success: boolean; message: string }> {
+    const member = await this.teamRepo.findOne({ where: { id: memberId } });
+    if (!member) throw new NotFoundException('Team member not found');
+    if (member.passwordHash && !this.verifyPassword(currentPassword, member.passwordHash)) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (member.totpSecret && !verifyTotpCode(code, member.totpSecret)) {
+      throw new BadRequestException('Invalid two-factor authentication code');
+    }
+    member.totpSecret = null;
+    member.isMfaEnabled = false;
+    await this.teamRepo.save(member);
+    return { success: true, message: 'Two-Factor Authentication disabled successfully' };
+  }
+
+  async findByApiKeyId(apiKeyId: string): Promise<CrmTeamMember | null> {
+    return this.teamRepo.findOne({ where: { apiKeyId } });
   }
 
   async getMyProfile(apiKey: ApiKey) {

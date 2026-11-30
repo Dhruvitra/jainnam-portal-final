@@ -969,6 +969,23 @@ export class TeamLoginDto {
 
   @IsString()
   password!: string;
+
+  @IsOptional()
+  @IsString()
+  mfaCode?: string;
+}
+
+export class VerifyMfaDto {
+  @IsString()
+  code!: string;
+}
+
+export class DisableMfaDto {
+  @IsString()
+  currentPassword!: string;
+
+  @IsString()
+  code!: string;
 }
 
 export class UpdateMyProfileDto {

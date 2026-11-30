@@ -36,6 +36,7 @@ export class CrmBookingsService {
     bookingStatus?: string;
     paymentStatus?: string;
     contactId?: string;
+    assignedAgentId?: string;
     whatsappAccountId?: string;
     sessionId?: string;
     search?: string;
@@ -51,6 +52,9 @@ export class CrmBookingsService {
     }
     if (filters.contactId) {
       qb.andWhere('b.contactId = :contactId', { contactId: filters.contactId });
+    }
+    if (filters.assignedAgentId) {
+      qb.andWhere('b.assignedAgentId = :assignedAgentId', { assignedAgentId: filters.assignedAgentId });
     }
     if (filters.whatsappAccountId && filters.whatsappAccountId !== 'all') {
       qb.andWhere('b.whatsappAccountId = :waId', { waId: filters.whatsappAccountId });

@@ -42,6 +42,24 @@ export class CrmTeamMember {
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;
 
+  @Column({ type: 'integer', default: 0 })
+  failedLoginAttempts!: number;
+
+  @Column({ type: 'datetime', nullable: true })
+  lockedUntil?: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  totpSecret?: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  isMfaEnabled!: boolean;
+
+  @Column({ type: 'datetime', nullable: true })
+  lastLoginAt?: Date | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  lastLoginIp?: string | null;
+
   @CreateDateColumn()
   createdAt!: Date;
 
