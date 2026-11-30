@@ -2460,6 +2460,18 @@ export const crmApi = {
   testWhatsAppCloudConnection: () =>
     request<{ ok: boolean; status: string; message: string }>('/crm/whatsapp-cloud/test', { method: 'POST' }),
 
+  testGoogleSheets: (webhookUrl?: string) =>
+    request<{ ok: boolean; status: string; message: string }>('/crm/google-sheets/test', {
+      method: 'POST',
+      body: JSON.stringify({ webhookUrl }),
+    }),
+  syncAllGoogleSheets: () =>
+    request<{ ok: boolean; message: string; leadsCount: number; bookingsCount: number }>('/crm/google-sheets/sync-all', {
+      method: 'POST',
+    }),
+  getGoogleSheetsScriptTemplate: () =>
+    request<{ script: string }>('/crm/google-sheets/script-template'),
+
   getAdFormLinks: () =>
     request<
       Array<{

@@ -14,6 +14,8 @@ import {
   ForbiddenException,
   UnauthorizedException,
   Optional,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
@@ -39,6 +41,7 @@ import { CrmDashboardService } from './services/crm-dashboard.service';
 import { WhatsAppCloudService } from './services/whatsapp-cloud.service';
 import { CrmBookingFormsService } from './services/crm-booking-forms.service';
 import { CurrencyExchangeService } from './services/currency-exchange.service';
+import { CrmGoogleSheetsService } from './services/crm-google-sheets.service';
 import { LeadFormsService } from './services/lead-forms.service';
 import type { CreateLeadFormDto, PublicSubmitDto } from './services/lead-forms.service';
 import { CrmNotification } from './entities/crm-notification.entity';
@@ -92,6 +95,9 @@ export class CrmController {
     private readonly configService?: ConfigService,
     @Optional()
     private readonly currencyExchangeService?: CurrencyExchangeService,
+    @Optional()
+    @Inject(forwardRef(() => CrmGoogleSheetsService))
+    private readonly googleSheetsService?: CrmGoogleSheetsService,
   ) {}
 
   // ==================== DASHBOARD & ANALYTICS ====================
@@ -593,6 +599,32 @@ export class CrmController {
   @RequireRole(ApiKeyRole.ADMIN)
   async testWhatsAppCloudConnection() {
     return this.whatsappCloudService.testConnection();
+  }
+
+  // ==================== GOOGLE SHEETS LIVE INTEGRATION ====================
+
+  @Post('google-sheets/test')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @ApiOperation({ summary: 'Test Google Sheets connection' })
+  async testGoogleSheetsConnection(@Body() body: { webhookUrl?: string }) {
+    if (!this.googleSheetsService) return { ok: false, status: 'unavailable', message: 'Google Sheets service is unavailable' };
+    return this.googleSheetsService.testConnection(body?.webhookUrl);
+  }
+
+  @Post('google-sheets/sync-all')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @ApiOperation({ summary: 'Bulk sync all existing CRM leads and bookings to Google Sheets' })
+  async syncAllGoogleSheets() {
+    if (!this.googleSheetsService) return { ok: false, message: 'Google Sheets service is unavailable', leadsCount: 0, bookingsCount: 0 };
+    return this.googleSheetsService.syncAllData();
+  }
+
+  @Get('google-sheets/script-template')
+  @RequireRole(ApiKeyRole.ADMIN)
+  @ApiOperation({ summary: 'Get ready-to-paste Google Apps Script template for Google Sheets integration' })
+  async getGoogleSheetsScriptTemplate() {
+    if (!this.googleSheetsService) return { script: '' };
+    return { script: this.googleSheetsService.getAppsScriptTemplate() };
   }
 
   @Public()
