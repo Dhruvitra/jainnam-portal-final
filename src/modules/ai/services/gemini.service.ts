@@ -34,7 +34,9 @@ export class GeminiService {
    */
   async generateResponse(options: GeminiGenerateOptions): Promise<GeminiResponse> {
     const startTime = Date.now();
-    const apiKey = options.apiKey?.trim();
+    let apiKey = options.apiKey?.trim() || '';
+    // Strip wrapping single/double quotes or backticks if accidentally pasted in Railway or config
+    apiKey = apiKey.replace(/^["'`]|["'`]$/g, '').trim();
     if (!apiKey) {
       throw new Error('Gemini API key is not configured');
     }
@@ -133,6 +135,14 @@ export class GeminiService {
               });
               await new Promise(resolve => setTimeout(resolve, backoffMs));
               continue;
+            }
+
+            if (status === 401) {
+              this.logger.error(
+                `Gemini API key authentication failed (401 UNAUTHENTICATED). Please verify that GEMINI_API_KEY is a valid Google AI Studio key (starts with 'AIzaSy...') and has no enclosing quotes.`,
+                { model, errPreview: errText.slice(0, 200) },
+              );
+              throw new Error(`Gemini API key is invalid or unauthenticated (401). Verify your key from https://aistudio.google.com/apikey: ${errText.slice(0, 200)}`);
             }
 
             const modelErr = new Error(`Gemini API error [${status}]: ${errText.slice(0, 300)}`);

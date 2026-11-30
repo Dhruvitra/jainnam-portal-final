@@ -10,6 +10,12 @@ export interface MaskedAiSettings extends Omit<AiSettings, 'geminiApiKey'> {
   geminiApiKeyMasked: string;
 }
 
+function sanitizeApiKey(key?: string | null): string | null {
+  if (!key) return null;
+  const cleaned = key.trim().replace(/^["'`]|["'`]$/g, '').trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 @Injectable()
 export class AiSettingsService {
   private readonly logger = createLogger('AiSettingsService');
@@ -49,7 +55,7 @@ export class AiSettingsService {
         this.settingsRepo.create({
           sessionId: null,
           enabled: true,
-          geminiApiKey: process.env.GEMINI_API_KEY || null,
+          geminiApiKey: sanitizeApiKey(process.env.GEMINI_API_KEY),
           model: 'gemini-flash-lite-latest',
           personality: 'friendly',
           botName: 'AI Assistant',
@@ -74,17 +80,19 @@ export class AiSettingsService {
     if (!settings.geminiApiKey) {
       const globalWithKey = await this.settingsRepo.findOne({ where: { sessionId: IsNull() } });
       if (globalWithKey?.geminiApiKey) {
-        settings.geminiApiKey = globalWithKey.geminiApiKey;
+        settings.geminiApiKey = sanitizeApiKey(globalWithKey.geminiApiKey);
       } else {
         const allRows = await this.settingsRepo.find();
         const anyWithKey = allRows.find(r => Boolean(r.geminiApiKey && r.geminiApiKey.trim()));
         if (anyWithKey?.geminiApiKey) {
-          settings.geminiApiKey = anyWithKey.geminiApiKey;
+          settings.geminiApiKey = sanitizeApiKey(anyWithKey.geminiApiKey);
         }
       }
     }
     if (!settings.geminiApiKey && process.env.GEMINI_API_KEY) {
-      settings.geminiApiKey = process.env.GEMINI_API_KEY;
+      settings.geminiApiKey = sanitizeApiKey(process.env.GEMINI_API_KEY);
+    } else if (settings.geminiApiKey) {
+      settings.geminiApiKey = sanitizeApiKey(settings.geminiApiKey);
     }
 
     this.settingsCache.set(cacheKey, { settings, expiresAt: now + this.CACHE_TTL_MS });
@@ -133,8 +141,10 @@ export class AiSettingsService {
     let updatedApiKey: string | undefined;
     if (dto.geminiApiKey !== undefined) {
       if (dto.geminiApiKey && dto.geminiApiKey.trim() !== '') {
-        updatedApiKey = dto.geminiApiKey.trim();
-        existing.geminiApiKey = updatedApiKey;
+        updatedApiKey = sanitizeApiKey(dto.geminiApiKey) || undefined;
+        if (updatedApiKey) {
+          existing.geminiApiKey = updatedApiKey;
+        }
       }
       delete (dto as Record<string, unknown>).geminiApiKey;
     }

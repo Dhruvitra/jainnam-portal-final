@@ -757,9 +757,10 @@ export class AiAutoReplyService {
         .filter(Boolean)
         .join('\n\n');
 
-      // Check API key configuration
-      const apiKey = settings.geminiApiKey || process.env.GEMINI_API_KEY;
-      if (!apiKey?.trim()) {
+      // Check API key configuration (stripping quotes or trailing/leading spaces)
+      const rawApiKey = settings.geminiApiKey || process.env.GEMINI_API_KEY || '';
+      const apiKey = rawApiKey.trim().replace(/^["'`]|["'`]$/g, '').trim();
+      if (!apiKey) {
         this.logger.warn('Gemini API key is not configured; AI reply skipped', { sessionId });
         return;
       }
