@@ -160,3 +160,4 @@ export function flashTabTitle(alertText: string, times: number = 8): void {
   };
   window.addEventListener('focus', stopFlashing, { once: true });
 }
+

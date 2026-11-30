@@ -71,3 +71,4 @@ export class LeadFormSubmission {
   @CreateDateColumn()
   createdAt!: Date;
 }
+

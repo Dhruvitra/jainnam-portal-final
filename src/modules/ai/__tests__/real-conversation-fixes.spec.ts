@@ -317,3 +317,4 @@ describe('Real WhatsApp Conversation Bug Fixes (Issues A–E & Scenarios 1–10)
     expect(validateConsultantReply('', false, { incomingText: 'Hi', intent: 'GREETING', preferredLanguage: 'en' })).toContain('Welcome to One Travela');
   });
 });
+

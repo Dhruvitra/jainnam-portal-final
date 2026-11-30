@@ -14,8 +14,6 @@ import {
   ForbiddenException,
   UnauthorizedException,
   Optional,
-  Inject,
-  forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
@@ -42,7 +40,6 @@ import { WhatsAppCloudService } from './services/whatsapp-cloud.service';
 import { CrmBookingFormsService } from './services/crm-booking-forms.service';
 import { CurrencyExchangeService } from './services/currency-exchange.service';
 import { LeadFormsService } from './services/lead-forms.service';
-import { CrmGoogleSheetsService } from './services/crm-google-sheets.service';
 import type { CreateLeadFormDto, PublicSubmitDto } from './services/lead-forms.service';
 import { CrmNotification } from './entities/crm-notification.entity';
 import {
@@ -95,9 +92,6 @@ export class CrmController {
     private readonly configService?: ConfigService,
     @Optional()
     private readonly currencyExchangeService?: CurrencyExchangeService,
-    @Optional()
-    @Inject(forwardRef(() => CrmGoogleSheetsService))
-    private readonly googleSheetsService?: CrmGoogleSheetsService,
   ) {}
 
   // ==================== DASHBOARD & ANALYTICS ====================
@@ -923,28 +917,5 @@ export class CrmController {
     if (String(ref).includes('facebook')) return 'facebook_ads';
     if (String(ref).includes('google')) return 'google_ads';
     return 'website';
-  }
-
-  // ==================== GOOGLE SHEETS INTEGRATION ====================
-
-  @Post('google-sheets/test')
-  @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Test Google Sheets Webhook connection' })
-  async testGoogleSheets(@Body() dto: { url?: string }) {
-    return this.googleSheetsService?.testConnection(dto?.url);
-  }
-
-  @Post('google-sheets/sync-all')
-  @RequireRole(ApiKeyRole.ADMIN)
-  @ApiOperation({ summary: 'Sync all CRM leads and bookings to Google Sheets' })
-  async syncAllToGoogleSheets() {
-    return this.googleSheetsService?.syncAllData();
-  }
-
-  @Get('google-sheets/script-template')
-  @RequireRole(ApiKeyRole.VIEWER)
-  @ApiOperation({ summary: 'Get Google Apps Script copy-paste code template' })
-  getGoogleSheetsScriptTemplate() {
-    return { script: this.googleSheetsService?.getAppsScriptTemplate() };
   }
 }

@@ -368,7 +368,6 @@ export function CrmInbox() {
               >
                 {(msgData?.messages || []).map((m: any) => {
                   const isOut = m.role === 'model' || m.sender !== 'contact';
-                  const imgSrc = m.mediaUrl || (m.media?.data ? (m.media.data.startsWith('data:') ? m.media.data : `data:${m.media.mimetype || 'image/jpeg'};base64,${m.media.data}`) : null);
                   return (
                     <div
                       key={m.id}
@@ -382,24 +381,7 @@ export function CrmInbox() {
                         fontSize: '0.88rem',
                       }}
                     >
-                      {imgSrc && (
-                        <div style={{ marginBottom: 6 }}>
-                          <img
-                            src={imgSrc}
-                            alt="Media"
-                            style={{
-                              maxWidth: '100%',
-                              maxHeight: '260px',
-                              borderRadius: 8,
-                              display: 'block',
-                              objectFit: 'contain',
-                              cursor: 'pointer',
-                            }}
-                            onClick={() => window.open(imgSrc, '_blank')}
-                          />
-                        </div>
-                      )}
-                      {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
+                      <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
                       <div style={{ fontSize: '0.7rem', opacity: 0.75, marginTop: 4 }}>
                         {m.sender === 'ai' ? 'AI • ' : m.sender === 'human_agent' ? 'Agent • ' : ''}
                         {new Date(m.createdAt).toLocaleTimeString()}

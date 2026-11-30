@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Optional, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as crypto from 'crypto';
@@ -16,7 +16,6 @@ export class WhatsAppCloudService {
   constructor(
     @InjectRepository(WhatsAppCloudConfig, 'data')
     private readonly configRepo: Repository<WhatsAppCloudConfig>,
-    @Inject(forwardRef(() => CrmContactsService))
     private readonly contactsService: CrmContactsService,
     @Optional()
     private readonly aiAutoReplyService?: AiAutoReplyService,

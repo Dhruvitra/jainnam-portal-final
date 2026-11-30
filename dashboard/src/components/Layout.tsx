@@ -72,7 +72,6 @@ const allNavItems = [
   { to: '/crm/follow-ups', icon: CalendarClock, key: 'crmFollowUps' as const, label: 'Follow-ups', group: 'OPERATIONS', adminOnly: false },
   { to: '/crm/bookings', icon: Receipt, key: 'crmBookings' as const, label: 'Bookings', group: 'OPERATIONS', adminOnly: false },
   { to: '/crm/ad-forms', icon: Megaphone, key: 'crmAdForms' as const, label: 'Ads Form Links', group: 'OPERATIONS', adminOnly: false },
-  { to: '/crm/broadcast', icon: Send, key: 'crmBroadcast' as const, label: 'Bulk Broadcast', group: 'OPERATIONS', adminOnly: false },
   { to: '/crm/quotations', icon: FileText, key: 'crmQuotations' as const, label: 'Quotations', group: 'OPERATIONS', adminOnly: false },
 
   { to: '/crm/team', icon: UserCheck, key: 'crmTeam' as const, label: 'Team Members', group: 'MANAGEMENT', adminOnly: false },
